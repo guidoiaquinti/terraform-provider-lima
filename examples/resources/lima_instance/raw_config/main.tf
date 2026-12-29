@@ -1,4 +1,4 @@
-# Choosing templates, and leaving an instance stopped.
+# Configure Lima with raw YAML.
 
 terraform {
   required_providers {
@@ -10,11 +10,7 @@ terraform {
 
 provider "lima" {}
 
-# Raw Lima YAML instead of a template, for options with no typed attribute.
-# Typed attributes and config_overrides still layer on top of this.
-#
-# yamlencode keeps the document structured rather than a hand-written string,
-# so it cannot drift into invalid YAML.
+# Use yamlencode for options without a typed attribute.
 resource "lima_instance" "custom" {
   name = "custom"
 
@@ -26,11 +22,10 @@ resource "lima_instance" "custom" {
     }
   })
 
-  # Typed attributes override the raw config above.
+  # Typed attributes override config.
   cpus = 2
 
-  # Merged last of all. Mappings merge key by key, sequences replace
-  # wholesale, and an explicit null removes a key.
+  # Applied last. Maps merge by key, lists replace and null clears a key.
   config_overrides = yamlencode({
     nestedVirtualization = false
     ssh                  = { forwardAgent = true }

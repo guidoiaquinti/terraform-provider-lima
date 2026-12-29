@@ -1,4 +1,4 @@
-# Reading every Lima instance, managed or not.
+# List all VMs in the active Lima home.
 
 terraform {
   required_providers {
@@ -12,14 +12,12 @@ provider "lima" {}
 
 data "lima_instances" "all" {}
 
-# There are no filter arguments: an ordinary Terraform expression does the job,
-# and would have to be kept consistent with lima_instance otherwise.
+# Filter the results with Terraform expressions.
 output "running" {
   value = [for i in data.lima_instances.all.instances : i.name if i.status == "running"]
 }
 
-# Names are the real Lima names, so name_prefix is neither applied nor stripped.
-# Filter on it to find only the instances a prefix covers.
+# Lima returns full names, including any prefix.
 output "prefixed" {
   value = [
     for i in data.lima_instances.all.instances : i.name
@@ -27,7 +25,7 @@ output "prefixed" {
   ]
 }
 
-# Everything the singular data source exposes is available per entry.
+# Only running VMs have live SSH endpoints.
 output "ssh_endpoints" {
   value = {
     for i in data.lima_instances.all.instances :

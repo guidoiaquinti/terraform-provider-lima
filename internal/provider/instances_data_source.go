@@ -40,20 +40,18 @@ func (d *instancesDataSource) Schema(ctx context.Context, _ datasource.SchemaReq
 	//
 	//	[for i in data.lima_instances.all.instances : i.name if i.status == "running"]
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads every Lima instance in `LIMA_HOME`, whether or not Terraform manages it. " +
-			"This data source never modifies anything.\n\n" +
-			"Use it to discover instances; filter the result with an ordinary Terraform expression. " +
-			"`lima_host` also reports instance names, but only the names — this reports the full state of each.",
+		MarkdownDescription: "Lists all VMs in `LIMA_HOME`, including unmanaged instances.",
 		Attributes: map[string]schema.Attribute{
 			"instances": schema.ListNestedAttribute{
-				Computed: true,
-				MarkdownDescription: "Every instance Lima reports, in the order `limactl list` returns them. " +
-					"Each entry carries the same attributes as the `lima_instance` data source.",
+				Computed:            true,
+				MarkdownDescription: "VM details in `limactl list` order, with the same attributes as the `lima_instance` data source.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: instanceObservedAttributes(),
 				},
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": timeouts.AttributesWithOpts(ctx, timeouts.Opts{
+				ReadDescription: "Time limit for listing VMs. Defaults to 2m unless default_timeout is set.",
+			}),
 		},
 	}
 }

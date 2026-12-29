@@ -41,8 +41,7 @@ func (d *hostDataSource) Schema(ctx context.Context, _ datasource.SchemaRequest,
 	// snapshots" flag, for instance, because Lima exposes no way to detect it
 	// short of attempting the operation.
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reports the capabilities of the local Lima installation, as detected by `limactl info`.\n\n" +
-			"Only values Lima actually reports are exposed; nothing is inferred from the host platform.",
+		MarkdownDescription: "Reports local Lima capabilities and instance names.",
 		Attributes: map[string]schema.Attribute{
 			// No `id`: it held the resolved limactl path, which `binary_path` already
 			// reports under a name that says what it is.
@@ -52,38 +51,38 @@ func (d *hostDataSource) Schema(ctx context.Context, _ datasource.SchemaRequest,
 			},
 			"host_os": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Host operating system as Lima reports it, for example `darwin` or `linux`.",
+				MarkdownDescription: "Host OS, such as `darwin` or `linux`.",
 			},
 			"host_arch": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Host architecture as Lima reports it, for example `aarch64` or `x86_64`.",
+				MarkdownDescription: "Host architecture, such as `aarch64` or `x86_64`.",
 			},
 			"vm_types": schema.ListAttribute{
-				Computed:    true,
-				ElementType: types.StringType,
-				MarkdownDescription: "VM backends this Lima build supports on this host, for example `[\"qemu\", \"vz\", \"krunkit\"]`. " +
-					"Detected, not hardcoded per platform.",
+				Computed:            true,
+				ElementType:         types.StringType,
+				MarkdownDescription: "Available VM backends, such as `qemu`, `vz` or `krunkit`.",
 			},
 			"lima_home": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The `LIMA_HOME` Lima is using, which reflects the provider's `home` setting when one is configured.",
+				MarkdownDescription: "Effective `LIMA_HOME` directory.",
 			},
 			"binary_path": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Absolute path to the `limactl` executable the provider resolved.",
+				MarkdownDescription: "Absolute path to `limactl`.",
 			},
 			"templates": schema.ListAttribute{
-				Computed:    true,
-				ElementType: types.StringType,
-				MarkdownDescription: "Names of the templates available for `template = \"template:<name>\"`. " +
-					"Lima's internal composition fragments, whose names begin with `_`, are excluded.",
+				Computed:            true,
+				ElementType:         types.StringType,
+				MarkdownDescription: "Available template names, excluding internal fragments beginning with `_`.",
 			},
 			"instance_names": schema.ListAttribute{
 				Computed:            true,
 				ElementType:         types.StringType,
-				MarkdownDescription: "Names of every instance currently present in `LIMA_HOME`, whether or not Terraform manages them.",
+				MarkdownDescription: "All instance names in `LIMA_HOME`, including unmanaged VMs.",
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": timeouts.AttributesWithOpts(ctx, timeouts.Opts{
+				ReadDescription: "Time limit for host discovery. Defaults to 2m unless default_timeout is set.",
+			}),
 		},
 	}
 }

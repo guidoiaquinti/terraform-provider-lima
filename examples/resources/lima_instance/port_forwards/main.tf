@@ -1,4 +1,4 @@
-# Forwarding guest ports to the host.
+# Forward guest ports to the host.
 
 terraform {
   required_providers {
@@ -25,7 +25,7 @@ resource "lima_instance" "web" {
       host_port  = 15432
       protocol   = "tcp"
     },
-    # Bind beyond loopback so other machines on the network can reach it.
+    # Binding all interfaces can expose port 19090 to other machines.
     {
       guest_port = 9090
       host_port  = 19090
@@ -34,8 +34,7 @@ resource "lima_instance" "web" {
   ]
 }
 
-# Use the forwarded host endpoint. The provider does not expose guest IP
-# addresses, because they are not reliable across Lima's networking modes.
+# Use the host endpoint across Lima networking modes.
 output "web_url" {
   value = "http://127.0.0.1:18080"
 }

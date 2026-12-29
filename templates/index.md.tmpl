@@ -3,36 +3,24 @@ page_title: "Provider: Lima"
 description: |-
   Manages local Lima virtual machines through the supported limactl CLI.
 ---
-<!--
-  GENERATED FILE - DO NOT EDIT.
-
-  Source: templates/index.md.tmpl
-  Regenerate: make docs      (make docs-check fails if this file disagrees)
-
-  The attribute reference comes from the provider schema, so it cannot drift
-  from the code. The narrative around it is hand-written in the template.
--->
+<!-- Generated from templates/index.md.tmpl with make docs. -->
 
 # Lima Provider
 
-Manages local [Lima](https://lima-vm.io/) virtual machines declaratively.
+Manage local [Lima](https://lima-vm.io/) VMs and disks with Terraform
+or OpenTofu. This unofficial provider is independent of Lima and HashiCorp.
+It runs `limactl` locally and leaves filesystem changes to Lima.
 
-> This provider orchestrates Lima through the supported `limactl` lifecycle.
-> It does not replace Lima or manage Lima's internal files directly.
+## Requirements
 
-> **Unofficial.** Not affiliated with, endorsed by, or supported by the Lima
-> project or HashiCorp.
-
-> **Pre-1.0.** This provider is in its `0.x` line, where a **minor** bump may
-> change the schema in a breaking way — including changes that require
-> `terraform state` surgery rather than only an edit to a `.tf` file. Terraform
-> does not special-case `0.x`, so `~> 0.1` would upgrade you across such a
-> change: pin the patch range with `~> 0.1.0` as shown below. Every breaking
-> change is listed in the
-> [changelog](https://github.com/guidoiaquinti/terraform-provider-lima/blob/main/CHANGELOG.md)
-> with its migration steps.
+Install Terraform 1.0+ or OpenTofu 1.6+ and Lima 2.0+ on the execution host.
+The provider checks `limactl --version` during configuration.
 
 ## Example usage
+
+Pin the patch range while the provider is pre-1.0. Minor releases can require
+configuration or state changes. See the [changelog](https://github.com/guidoiaquinti/terraform-provider-lima/blob/main/CHANGELOG.md)
+for migration steps.
 
 ```hcl
 terraform {
@@ -44,9 +32,7 @@ terraform {
   }
 }
 
-provider "lima" {
-  # Every attribute is optional; this block can be empty.
-}
+provider "lima" {}
 
 resource "lima_instance" "dev" {
   name     = "project-dev"
@@ -62,9 +48,8 @@ resource "lima_instance" "dev" {
 
 ```hcl
 provider "lima" {
-  home        = "~/.lima-terraform"
-  name_prefix = "tf-"
-
+  home            = "~/.lima-terraform"
+  name_prefix     = "tf-"
   default_timeout = "30m"
 }
 ```
@@ -80,55 +65,30 @@ provider "lima" {
 | Data source | [`lima_disk`](data-sources/disk.md) | Read an existing disk |
 | Data source | [`lima_host`](data-sources/host.md) | Detected host and Lima capabilities |
 
-## Requirements
-
-`limactl` must be installed and on `PATH` on the machine that runs
-`terraform apply`. The provider verifies this during configuration and runs a
-version check, so a missing or unusable Lima produces an actionable error
-before any resource is touched.
-
-Because the provider shells out to a local binary, it cannot run in a remote
-execution environment that lacks Lima.
-
 {{ .SchemaMarkdown | trimspace }}
 
 ## Environment variables
 
-| Variable                        | Equivalent attribute | Notes                            |
-| ------------------------------- | -------------------- | -------------------------------- |
-| `LIMA_PROVIDER_BINARY`          | `binary`             |                                  |
-| `LIMA_HOME`                     | `home`               | Lima's own variable              |
-| `LIMA_PROVIDER_NAME_PREFIX`     | `name_prefix`        |                                  |
-| `LIMA_PROVIDER_DEFAULT_TIMEOUT` | `default_timeout`    |                                  |
-| `TF_ACC`                        | —                    | Enables acceptance tests         |
-| `LIMA_PROVIDER_ACC_HOME`        | —                    | Isolated home for acceptance tests |
+Explicit settings override their environment defaults. The `environment` map
+takes precedence for each child process, including its `LIMA_HOME`.
 
-Explicit configuration always takes precedence over an environment variable.
+| Variable | Provider setting |
+| --- | --- |
+| `LIMA_PROVIDER_BINARY` | `binary` |
+| `LIMA_HOME` | `home` |
+| `LIMA_PROVIDER_NAME_PREFIX` | `name_prefix` |
+| `LIMA_PROVIDER_DEFAULT_TIMEOUT` | `default_timeout` |
 
 ## Supported Lima versions
 
-**Lima 2.0 or newer is required.** The 1.x line is not supported.
-
-| Provider version | Lima version | Behaviour                                                 |
-| ---------------- | ------------ | --------------------------------------------------------- |
-| 0.1.x            | 2.2.0        | Developed and verified against Lima 2.2.0, macOS 15 arm64. |
-| 0.1.x            | 2.0 – 2.1    | Accepted, not exercised. 2.0 is the enforced minimum.      |
-| 0.1.x            | > 2.2.0      | Accepted with a warning.                                   |
-| 0.1.x            | < 2.0        | **Rejected** at provider configuration time.               |
-
-An older-than-minimum Lima is an **error**. A newer-than-tested Lima is a
-**warning** only, so upgrading Lima cannot break a working configuration.
+| Provider version | Lima version | Behaviour |
+| --- | --- | --- |
+| 0.1.x | Below 2.0 | Rejected |
+| 0.1.x | 2.0–2.1 | Accepted, untested |
+| 0.1.x | 2.2.0 | Tested on macOS arm64 |
+| 0.1.x | Above 2.2.0 | Accepted with a warning |
 
 ## Logging
 
-The provider uses Terraform's plugin logging. Enable it with:
-
-```console
-$ TF_LOG=DEBUG terraform apply
-```
-
-Debug logs include the command name and redacted arguments, state transitions,
-polling summaries, version detection and sanitised Lima stderr on failure.
-
-They never include private keys, provisioning script bodies, sensitive YAML
-values or environment secrets.
+Use `TF_LOG=DEBUG terraform apply` to trace commands and status changes.
+Review logs before sharing them. See [troubleshooting](guides/troubleshooting.md).

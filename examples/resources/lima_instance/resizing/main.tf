@@ -1,4 +1,4 @@
-# Resizing an existing instance in place.
+# Resize a VM in place.
 
 terraform {
   required_providers {
@@ -29,26 +29,14 @@ resource "lima_instance" "dev" {
   cpus   = var.cpus
   memory = var.memory
 
-  # Disk can grow in place, but never shrink: Lima has no shrink operation,
-  # and the provider rejects a smaller value during planning rather than
-  # replacing the instance and destroying its contents.
+  # The primary disk can grow only.
   disk = "50GiB"
 }
 
-# Changing cpus, memory or disk is an update, not a destroy-and-recreate:
+# terraform apply -var cpus=4 -var memory=8GiB
 #
-#   terraform apply -var cpus=4 -var memory=8GiB
-#
-# Lima cannot reconfigure a running instance, so the provider stops the VM,
-# applies the change with `limactl edit`, and starts it again. Expect brief
-# downtime — the disk and everything on it survive.
-#
-# To avoid downtime entirely, resize while the instance is already stopped:
-#
-#   terraform apply -var cpus=4 -var memory=8GiB   # with start = false
-#
-# Sizes are compared by byte count, so switching between "8GiB" and "8192MiB"
-# changes nothing and performs no resize.
+# Resizing restarts a running VM and preserves its disk. Set start = false
+# to leave it stopped. Equivalent sizes such as 8GiB and 8192MiB skip the edit.
 
 output "resources" {
   value = {

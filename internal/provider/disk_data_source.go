@@ -37,11 +37,11 @@ func (d *diskDataSource) Configure(_ context.Context, req datasource.ConfigureRe
 
 func (d *diskDataSource) Schema(ctx context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads an existing Lima disk. This data source never modifies the disk.",
+		MarkdownDescription: "Reads a Lima disk by name.",
 		Attributes: map[string]schema.Attribute{
 			"name": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "The disk name, exactly as `limactl disk list` reports it.",
+				MarkdownDescription: "Disk name from `limactl disk list`.",
 				Validators:          []validator.String{InstanceName()},
 			},
 			// There is deliberately no `id`. Lima exposes no object identifier of its
@@ -53,12 +53,11 @@ func (d *diskDataSource) Schema(ctx context.Context, _ datasource.SchemaRequest,
 			},
 			"size_bytes": schema.Int64Attribute{
 				Computed:            true,
-				MarkdownDescription: "Disk size in bytes, as Lima reports it.",
+				MarkdownDescription: "Disk size in bytes.",
 			},
 			"format": schema.StringAttribute{
-				Computed: true,
-				MarkdownDescription: "The format Lima reports for the stored image. Note that this is what " +
-					"was stored, not necessarily what was requested: the `vz` driver requires raw images.",
+				Computed:            true,
+				MarkdownDescription: "Stored image format. The `vz` backend uses `raw`.",
 			},
 			"dir": schema.StringAttribute{
 				Computed:            true,
@@ -66,14 +65,15 @@ func (d *diskDataSource) Schema(ctx context.Context, _ datasource.SchemaRequest,
 			},
 			"mount_point": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Guest path the disk is mounted at when attached.",
+				MarkdownDescription: "Guest mount path when attached.",
 			},
 			"in_use_by": schema.StringAttribute{
-				Computed: true,
-				MarkdownDescription: "Name of the **running** instance holding this disk, or null. " +
-					"A disk attached to a stopped instance reports null.",
+				Computed:            true,
+				MarkdownDescription: "Running VM holding the disk lock, or `null` when unlocked.",
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": timeouts.AttributesWithOpts(ctx, timeouts.Opts{
+				ReadDescription: "Time limit for looking up the disk. Defaults to 2m unless default_timeout is set.",
+			}),
 		},
 	}
 }

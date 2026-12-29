@@ -126,40 +126,27 @@ func (p *limaProvider) Metadata(_ context.Context, _ provider.MetadataRequest, r
 
 func (p *limaProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages local [Lima](https://lima-vm.io/) virtual machines through the supported `limactl` command line interface.\n\n" +
-			"This provider orchestrates Lima through the supported `limactl` lifecycle. " +
-			"It does not replace Lima or manage Lima's internal files directly.",
+		MarkdownDescription: "Manages local [Lima](https://lima-vm.io/) VMs and disks through `limactl`.",
 		Attributes: map[string]schema.Attribute{
 			"binary": schema.StringAttribute{
-				Optional: true,
-				MarkdownDescription: "Path to the `limactl` executable. " +
-					"Defaults to `limactl` resolved from `PATH`. " +
-					"May also be set with the `" + EnvBinary + "` environment variable. " +
-					"The provider verifies that the file exists and is executable, and runs a version check, during configuration.",
+				Optional:            true,
+				MarkdownDescription: "Path to `limactl`. Defaults to the executable on `PATH`. The provider checks its version during configuration.",
 			},
 			"home": schema.StringAttribute{
-				Optional: true,
-				MarkdownDescription: "Value to pass to Lima as `LIMA_HOME`. " +
-					"May also be set with the `" + EnvHome + "` environment variable. " +
-					"A leading `~` is expanded and the path is normalised. " +
-					"The provider never creates or removes this directory itself; only Lima does. " +
-					"When unset, Lima's own default (`~/.lima`) applies.",
+				Optional:            true,
+				MarkdownDescription: "Lima home directory. A leading `~` expands to the user's home. Lima defaults to `~/.lima`.",
 			},
 			"environment": schema.MapAttribute{
-				Optional:    true,
-				ElementType: types.StringType,
-				MarkdownDescription: "Additional environment variables for every `limactl` invocation. " +
-					"These are merged over the inherited process environment and take precedence on conflict, " +
-					"including over `home`. Values are never written to logs or diagnostics.",
+				Optional:            true,
+				ElementType:         types.StringType,
+				MarkdownDescription: "Environment for every `limactl` call. Overrides inherited values and `home`. The provider logs only variable names.",
 			},
 			"default_timeout": schema.StringAttribute{
 				Optional: true,
-				MarkdownDescription: "Overrides the timeout of every operation that does not set its own, as a Go duration such as `20m` or `1h30m`. " +
-					"When unset, each operation uses its own default: `" + lima.DefaultTimeouts.Create.String() + "` to create, " +
-					"`" + lima.DefaultTimeouts.Update.String() + "` to update, `" + lima.DefaultTimeouts.Delete.String() + "` to delete " +
-					"and `" + lima.DefaultTimeouts.Read.String() + "` to read. " +
-					"Setting this applies the same value to all four, so keep in mind that it raises the budget for a refresh as well as for a slow VM creation. " +
-					"May also be set with the `" + EnvDefaultTimeout + "` environment variable.",
+				MarkdownDescription: "Fallback timeout for all operations, including refresh. Use a Go duration such as `20m` or `1h30m`. " +
+					"Defaults are `" + lima.DefaultTimeouts.Create.String() + "` for create, " +
+					"`" + lima.DefaultTimeouts.Update.String() + "` for update, `" + lima.DefaultTimeouts.Delete.String() + "` for delete " +
+					"and `" + lima.DefaultTimeouts.Read.String() + "` for read.",
 				// Catches a malformed duration during `terraform validate`,
 				// before the provider is configured. Configure still parses the
 				// value, because it also has to handle the environment variable,
@@ -167,12 +154,8 @@ func (p *limaProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp 
 				Validators: []validator.String{Duration()},
 			},
 			"name_prefix": schema.StringAttribute{
-				Optional: true,
-				MarkdownDescription: "Prefix applied to the `name` of every managed instance to form the real Lima instance name. " +
-					"Defaults to an empty string. " +
-					"May also be set with the `" + EnvNamePrefix + "` environment variable. " +
-					"Import IDs are always the **real** Lima instance name, prefix included; " +
-					"see the `lima_instance` resource documentation for details.",
+				Optional:            true,
+				MarkdownDescription: "Prefix for managed VM names. Defaults to an empty string. Include the prefix in import IDs.",
 			},
 		},
 	}

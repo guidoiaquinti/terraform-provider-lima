@@ -77,114 +77,83 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 	replace := []planmodifier.String{ReplaceOnRealChange()}
 
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages a local Lima virtual machine instance through `limactl`.\n\n" +
-			"The provider generates a single Lima YAML document from the chosen template or raw configuration, " +
-			"the typed attributes below, and `config_overrides`, then passes it to `limactl create`. " +
-			"It never edits files inside `LIMA_HOME` directly.",
+		MarkdownDescription: "Manages a local Lima VM through `limactl`.",
 		Attributes: map[string]schema.Attribute{
 			"name": schema.StringAttribute{
-				Required: true,
-				MarkdownDescription: "Logical instance name. The real Lima instance name is this value prefixed with the provider's `name_prefix`, " +
-					"and is exposed as `instance_name`. Changing this forces a new instance.",
+				Required:            true,
+				MarkdownDescription: "VM name before applying `name_prefix`. Renaming replaces the VM.",
 				// name is the one exception: it is never null, so plain
 				// RequiresReplace is correct and unambiguous.
 				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				Validators:    []validator.String{InstanceName()},
 			},
 			"template": schema.StringAttribute{
-				Optional: true,
-				MarkdownDescription: "Lima template to build on, such as `template:ubuntu` or `template:docker`, or a path to a local template file. " +
-					"Rendered as a `base:` entry so typed attributes layer cleanly on top. " +
-					"Conflicts with `config`. Changing this forces a new instance.",
-				PlanModifiers: replace,
+				Optional:            true,
+				MarkdownDescription: "Base template such as `template:ubuntu` or a local template path. Conflicts with `config`. Switching templates replaces the VM.",
+				PlanModifiers:       replace,
 				Validators: []validator.String{
 					NonEmpty("template"),
 					stringvalidator.ConflictsWith(path.MatchRoot(attrConfig)),
 				},
 			},
 			attrConfig: schema.StringAttribute{
-				Optional:  true,
-				Sensitive: true,
-				MarkdownDescription: "Complete Lima YAML configuration, used instead of `template`. " +
-					"Typed attributes and `config_overrides` are merged over it. " +
-					"Stored normalised, so whitespace and key-order changes do not produce a diff. " +
-					"Conflicts with `template`. Changing this forces a new instance.\n\n" +
-					"Terraform redacts the entire document in plan output. State and saved plan files contain the full value.",
-				PlanModifiers: replace,
-				Validators:    []validator.String{YAML(attrConfig)},
+				Optional:            true,
+				Sensitive:           true,
+				MarkdownDescription: "Full Lima YAML. Conflicts with `template`. Changing the document replaces the VM. Terraform hides the YAML in plan output but stores it in state and saved plans.",
+				PlanModifiers:       replace,
+				Validators:          []validator.String{YAML(attrConfig)},
 			},
 			attrConfigOverrides: schema.StringAttribute{
-				Optional:  true,
-				Sensitive: true,
-				MarkdownDescription: "YAML fragment merged last, as an escape hatch for Lima options without a typed attribute. " +
-					"Mappings merge key by key, sequences are replaced wholesale, and an explicit `null` removes a key. " +
-					"An empty sequence is a removal too, so `mounts: []` and `mounts: null` both clear the list. " +
-					"Changing this forces a new instance.\n\n" +
-					"Removing a key here is the only way to drop something a `template` contributed, " +
-					"such as the home directory mount most stock templates bring in: `mounts: null` leaves the " +
-					"instance with no mounts at all. Because this layer is merged last, it also clears whatever a " +
-					"typed attribute set.\n\n" +
-					"Terraform redacts the entire fragment in plan output. State and saved plan files contain the full value.",
-				PlanModifiers: replace,
-				Validators:    []validator.String{YAML(attrConfigOverrides)},
+				Optional:            true,
+				Sensitive:           true,
+				MarkdownDescription: "Final YAML overrides. Use `null` or `[]` to clear a list, including inherited entries. Changes replace the VM. State and saved plans retain the full YAML.",
+				PlanModifiers:       replace,
+				Validators:          []validator.String{YAML(attrConfigOverrides)},
 			},
 			"vm_type": schema.StringAttribute{
-				Optional: true,
-				MarkdownDescription: "Lima VM backend, for example `vz` or `qemu`. " +
-					"Unrecognised values produce a warning rather than an error, so a newer Lima backend can be used without a provider upgrade. " +
-					"Changing this forces a new instance.",
-				PlanModifiers: replace,
-				Validators:    []validator.String{KnownValue("vm_type", lima.KnownVMTypes)},
+				Optional:            true,
+				MarkdownDescription: "VM backend, such as `vz` or `qemu`. Unknown values trigger a warning. Switching backends replaces the VM.",
+				PlanModifiers:       replace,
+				Validators:          []validator.String{KnownValue("vm_type", lima.KnownVMTypes)},
 			},
 			"arch": schema.StringAttribute{
 				Optional:            true,
-				MarkdownDescription: "Machine architecture, for example `aarch64` or `x86_64`. Changing this forces a new instance.",
+				MarkdownDescription: "Guest architecture, such as `aarch64` or `x86_64`. Switching architectures replaces the VM.",
 				PlanModifiers:       replace,
 				Validators:          []validator.String{KnownValue("arch", lima.KnownArches)},
 			},
 			"cpus": schema.Int64Attribute{
-				Optional: true,
-				MarkdownDescription: "Number of virtual CPUs. Must be greater than zero. " +
-					"Changing this is applied **in place** via `limactl edit`. " +
-					"Because Lima cannot edit a running instance, a running VM is stopped, reconfigured and started again, which means brief downtime.",
-				Validators: []validator.Int64{int64validator.AtLeast(1)},
+				Optional:            true,
+				MarkdownDescription: "Virtual CPU count, at least 1. Changes restart a running VM.",
+				Validators:          []validator.Int64{int64validator.AtLeast(1)},
 			},
 			"memory": schema.StringAttribute{
-				Optional: true,
-				MarkdownDescription: "Memory size, for example `4GiB` or `8192MiB`. Sizes are compared by byte count, so equivalent spellings do not differ. " +
-					"Changing this is applied **in place** via `limactl edit`, stopping and restarting a running instance.",
-				Validators: []validator.String{Size("memory")},
+				Optional:            true,
+				MarkdownDescription: "Guest memory, such as `4GiB` or `8192MiB`. Resizing restarts a running VM.",
+				Validators:          []validator.String{Size("memory")},
 			},
 			"disk": schema.StringAttribute{
-				Optional: true,
-				MarkdownDescription: "Primary disk size, for example `50GiB`. " +
-					"Growing is applied **in place** via `limactl edit`, stopping and restarting a running instance. " +
-					"Shrinking is rejected at plan time, because Lima cannot shrink a disk.",
-				PlanModifiers: []planmodifier.String{DiskGrowOnly()},
-				Validators:    []validator.String{Size("disk")},
+				Optional:            true,
+				MarkdownDescription: "Primary disk size, such as `50GiB`. Growth restarts a running VM. Planning rejects shrinking.",
+				PlanModifiers:       []planmodifier.String{DiskGrowOnly()},
+				Validators:          []validator.String{Size("disk")},
 			},
 			"start": schema.BoolAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  booldefault.StaticBool(true),
-				MarkdownDescription: "Whether the instance should be running after apply. " +
-					"Defaults to `true`. Changing this starts or stops the instance **in place**, without replacement.",
+				Optional:            true,
+				Computed:            true,
+				Default:             booldefault.StaticBool(true),
+				MarkdownDescription: "Run the VM after apply. Defaults to `true`. Set `false` to keep it stopped.",
 			},
 			"protect": schema.BoolAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  booldefault.StaticBool(false),
-				MarkdownDescription: "Whether Lima's deletion protection is enabled, via `limactl protect`. " +
-					"Applied **in place**. While `true`, `terraform destroy` fails with an explanatory error rather than silently removing protection.",
+				Optional:            true,
+				Computed:            true,
+				Default:             booldefault.StaticBool(false),
+				MarkdownDescription: "Block deletion, including `terraform destroy`. Defaults to `false`.",
 			},
 			"additional_disks": schema.ListAttribute{
-				Optional:    true,
-				ElementType: types.StringType,
-				MarkdownDescription: "Names of `lima_disk` disks to attach, in order. " +
-					"Each is mounted in the guest at the disk's `mount_point`, normally `/mnt/lima-<name>`.\n\n" +
-					"Changing this is applied **in place**, stopping and restarting a running instance. " +
-					"A disk is locked while the instance holding it runs, so detach it here before " +
-					"destroying or resizing the `lima_disk`.",
+				Optional:            true,
+				ElementType:         types.StringType,
+				MarkdownDescription: "Ordered disk names to attach. Changes restart a running VM. Stop the VM or detach a disk before resizing or deleting it.",
 			},
 			// The three lists below are nested *attributes* rather than blocks.
 			// A list attribute takes an ordinary expression, so deriving entries
@@ -195,42 +164,32 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 			// They are lists rather than sets because Lima treats their order as
 			// significant and reports them back in the order it was given.
 			attrMounts: schema.ListNestedAttribute{
-				Optional: true,
-				MarkdownDescription: "Host directories shared into the guest, in order. " +
-					"Changing them is applied **in place** via `limactl edit`, which stops and restarts a running instance.\n\n" +
-					"These are **added to** the mounts the base template contributes, which for most stock templates " +
-					"includes your home directory. Setting this to `[]` therefore shares nothing extra rather than " +
-					"sharing nothing at all: an empty list cannot remove what the template brought in. " +
-					"To have no mounts, clear them in `config_overrides` with `mounts: null`.",
+				Optional:            true,
+				MarkdownDescription: "Ordered host directories shared with the guest. Changes restart a running VM. `[]` keeps template mounts. Use `mounts: null` in `config_overrides` to remove all mounts.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"location": schema.StringAttribute{
-							Required: true,
-							MarkdownDescription: "Absolute host path to share. A leading `~` is expanded and the path is normalised, " +
-								"without resolving symlinks, so the value stays stable across plans.",
-							Validators: []validator.String{AbsolutePath()},
+							Required:            true,
+							MarkdownDescription: "Absolute host path. The provider expands `~` and preserves symlinks.",
+							Validators:          []validator.String{AbsolutePath()},
 						},
 						"mount_point": schema.StringAttribute{
-							Optional: true,
-							MarkdownDescription: "Guest path to mount at. Defaults to Lima's behaviour of reusing `location`. " +
-								"Lima rejects guest system paths such as `/etc` or `/usr`, and on macOS a `/tmp` mount needs an explicit value here.",
-							Validators: []validator.String{AbsolutePath()},
+							Optional:            true,
+							MarkdownDescription: "Absolute guest path. Defaults to `location`. Avoid system paths such as `/etc` and `/usr`. Specify a guest path for macOS `/tmp` mounts.",
+							Validators:          []validator.String{AbsolutePath()},
 						},
 						"writable": schema.BoolAttribute{
 							Optional:            true,
 							Computed:            true,
 							Default:             booldefault.StaticBool(false),
-							MarkdownDescription: "Whether the guest may write to the mount. Defaults to `false`.",
+							MarkdownDescription: "Allow guest writes. Defaults to `false`.",
 						},
 					},
 				},
 			},
 			attrPortForwards: schema.ListNestedAttribute{
-				Optional: true,
-				MarkdownDescription: "Guest ports forwarded to the host, in order. " +
-					"Changing them is applied **in place** via `limactl edit`, which stops and restarts a running instance. " +
-					"Like `mounts`, these are added to what the base template contributes; " +
-					"`config_overrides` with `portForwards: null` is what removes those.",
+				Optional:            true,
+				MarkdownDescription: "Ordered guest ports forwarded to the host. Changes restart a running VM. Use `portForwards: null` in `config_overrides` to clear all forwards.",
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"guest_port": schema.Int64Attribute{
@@ -240,7 +199,7 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 						},
 						"host_port": schema.Int64Attribute{
 							Optional:            true,
-							MarkdownDescription: "Port on the host, 1-65535. Defaults to Lima's own choice when omitted.",
+							MarkdownDescription: "Host port, 1–65535. Lima chooses one if omitted.",
 							Validators:          []validator.Int64{int64validator.Between(1, 65535)},
 						},
 						"protocol": schema.StringAttribute{
@@ -252,7 +211,7 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 						},
 						"guest_ip": schema.StringAttribute{
 							Optional:            true,
-							MarkdownDescription: "Guest-side bind address. Leave unset unless you know the guest networking mode provides it.",
+							MarkdownDescription: "Guest bind address. Leave unset unless the guest network supports the address.",
 						},
 						"host_ip": schema.StringAttribute{
 							Optional:            true,
@@ -262,10 +221,9 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 				},
 			},
 			attrProvisions: schema.ListNestedAttribute{
-				Optional: true,
-				MarkdownDescription: "Native Lima provisioning steps, in order. These run during instance creation, not on every apply. " +
-					"Changing any of them forces a new instance.",
-				PlanModifiers: []planmodifier.List{listplanmodifier.RequiresReplace()},
+				Optional:            true,
+				MarkdownDescription: "Ordered scripts run at VM creation. Changing any step replaces the VM.",
+				PlanModifiers:       []planmodifier.List{listplanmodifier.RequiresReplace()},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
 						"mode": schema.StringAttribute{
@@ -278,18 +236,23 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 						"script": schema.StringAttribute{
 							Required:            true,
 							Sensitive:           true,
-							MarkdownDescription: "Script body. Treated as sensitive and never echoed in diagnostics or logs.",
+							MarkdownDescription: "Non-empty script body. Terraform redacts it in plan output.",
 							Validators:          []validator.String{NonEmpty("script")},
 						},
 						"rerun_token": schema.StringAttribute{
-							Optional: true,
-							MarkdownDescription: "Arbitrary value whose change forces a new instance, typically `filesha256(...)`. " +
-								"Because Lima runs provisioning at creation time, this is how you request a re-run.",
+							Optional:            true,
+							MarkdownDescription: "Change this value to replace the VM and rerun provisioning, for example with `filesha256(...)`.",
 						},
 					},
 				},
 			},
-			"timeouts": timeouts.AttributesAll(ctx),
+			"timeouts": timeouts.Attributes(ctx, timeouts.Opts{
+				Create: true, Read: true, Update: true, Delete: true,
+				CreateDescription: "Time limit for creation and initial startup, e.g. 45m.",
+				ReadDescription:   "Time limit for refreshing VM state.",
+				UpdateDescription: "Time limit for changes, including any restart.",
+				DeleteDescription: "Time limit for deletion. Apply this setting before destroying the VM.",
+			}),
 
 			// Computed.
 			//
@@ -298,48 +261,43 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 			// attributes for one fact. terraform-plugin-framework does not
 			// require one.
 			attrInstanceName: schema.StringAttribute{
-				Computed: true,
-				MarkdownDescription: "The real Lima instance name, that is `name_prefix` followed by `name`. " +
-					"This is also the import ID.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Computed:            true,
+				MarkdownDescription: "Full Lima name and import ID, including `name_prefix`.",
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"status": schema.StringAttribute{
-				Computed: true,
-				MarkdownDescription: "Normalised instance status: one of " + statusVocabulary() + ". " +
-					"A Lima status the provider does not recognise maps to `unknown`, with the original preserved in `raw_status`.",
+				Computed:            true,
+				MarkdownDescription: "Normalised status, one of " + statusVocabulary() + ". Unrecognised values map to `unknown`.",
 			},
 			"raw_status": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The instance status exactly as Lima reported it, for example `Running`.",
+				MarkdownDescription: "Original Lima status, such as `Running`.",
 			},
 			"ssh_address": schema.StringAttribute{
-				Computed: true,
-				MarkdownDescription: "Host address for SSH, normally `127.0.0.1`. " +
-					"For a stopped instance this is the last known value, not proof of a live endpoint.",
+				Computed:            true,
+				MarkdownDescription: "SSH address, usually `127.0.0.1`. Last known address when stopped.",
 			},
 			"ssh_port": schema.Int64Attribute{
-				Computed: true,
-				MarkdownDescription: "Host port forwarded to the guest SSH service. " +
-					"For a stopped instance this is the last known value.",
+				Computed:            true,
+				MarkdownDescription: "Forwarded SSH port. Last known port when stopped.",
 			},
 			"ssh_user": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Guest login name, taken from Lima's resolved configuration.",
+				MarkdownDescription: "SSH login name in the guest.",
 				// Only changeable through `config`, which requires
 				// replacement.
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"ssh_config": schema.StringAttribute{
-				Computed: true,
-				MarkdownDescription: "Path to the SSH configuration file Lima generates for this instance, usable as `ssh -F <path> <hostname>`. " +
-					"This is a path; no private key material is stored in state.",
+				Computed:            true,
+				MarkdownDescription: "Lima-generated SSH config path for `ssh -F <path> <hostname>`. No private key is stored.",
 				// A path under the instance directory: stable for the
 				// instance's lifetime.
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"hostname": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Guest hostname Lima assigns, normally `lima-<instance_name>`.",
+				MarkdownDescription: "Guest hostname, usually `lima-<instance_name>`.",
 				// Derived from the instance name, which requires replacement
 				// to change, so it can never move during an update. Holding
 				// it steady keeps update plans free of pointless
@@ -348,17 +306,16 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 			},
 			"dir": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "Lima's directory for this instance inside `LIMA_HOME`. Reported for diagnostics; the provider never writes to it.",
+				MarkdownDescription: "Instance directory under `LIMA_HOME`.",
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"config_hash": schema.StringAttribute{
-				Computed: true,
-				MarkdownDescription: "SHA-256 hash of the effective generated Lima configuration. " +
-					"Because generation is deterministic, this changes only when the configuration meaningfully changes.",
+				Computed:            true,
+				MarkdownDescription: "SHA-256 of the generated Lima YAML.",
 			},
 			"lima_version": schema.StringAttribute{
 				Computed:            true,
-				MarkdownDescription: "The Lima version recorded against this instance.",
+				MarkdownDescription: "Lima version recorded for this VM.",
 				// Recorded when the instance was created; an update never
 				// changes it.
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},

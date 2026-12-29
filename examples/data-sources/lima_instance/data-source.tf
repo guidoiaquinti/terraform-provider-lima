@@ -8,9 +8,7 @@ terraform {
 
 provider "lima" {}
 
-# Reads an existing instance. The name is the real Lima instance name and is
-# not affected by the provider's name_prefix, so this works for instances
-# Terraform does not manage.
+# Use the full Lima name, including any prefix.
 data "lima_instance" "default" {
   name = "default"
 }
@@ -28,7 +26,7 @@ output "default_resources" {
   }
 }
 
-# On a stopped instance these are last-known values, not a live endpoint.
+# Stopped VMs report the last known SSH endpoint.
 output "default_ssh" {
   value = "ssh -F ${data.lima_instance.default.ssh_config} ${data.lima_instance.default.hostname}"
 }

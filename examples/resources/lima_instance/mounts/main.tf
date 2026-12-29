@@ -1,4 +1,4 @@
-# Sharing host directories into the guest.
+# Share host directories with the guest.
 
 terraform {
   required_providers {
@@ -15,13 +15,13 @@ resource "lima_instance" "dev" {
   template = "template:ubuntu"
 
   mounts = [
-    # abspath keeps the configuration portable across checkout locations.
+    # Use abspath for a portable host path.
     {
       location    = abspath(path.module)
       mount_point = "/workspace"
       writable    = true
     },
-    # A read-only cache directory. A leading ~ is expanded by the provider.
+    # The provider expands ~ on the host.
     {
       location    = "~/.cache/shared"
       mount_point = "/mnt/cache"
@@ -30,20 +30,9 @@ resource "lima_instance" "dev" {
   ]
 }
 
-# Notes:
+# Avoid guest system paths such as /etc and /usr. On macOS, set an
+# explicit mount_point for /tmp, which resolves to /private/tmp.
+# Mount changes restart a running VM. Template mounts still apply.
 #
-# * Mount locations are absolute host paths, so a configuration hardcoding
-#   /Users/... will not apply on a Linux host. Use abspath() or a variable.
-#
-# * Lima rejects guest system paths such as /etc or /usr as mount points. On
-#   macOS, mounting /tmp without an explicit mount_point fails for this reason,
-#   because /tmp resolves to /private/tmp.
-#
-# * Changing a mount is applied in place: the instance is stopped, reconfigured
-#   with `limactl edit --set` and started again. Expect brief downtime, not a
-#   rebuild. See the resource documentation.
-#
-# * Because `mounts` is a list attribute rather than a block, entries can be
-#   derived from data:
-#
-#       mounts = [for d in var.shared_dirs : { location = d, writable = true }]
+# To generate the list from a variable, use
+# mounts = [for d in var.shared_dirs : { location = d, writable = true }]
