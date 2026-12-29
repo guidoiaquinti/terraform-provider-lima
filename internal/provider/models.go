@@ -25,9 +25,8 @@ import (
 //   - effective generated configuration: config_hash
 //   - runtime state observed from Lima: status, ssh_*, hostname, ...
 //
-// Read only ever writes the third group (plus config_hash, which is derived
-// from configuration rather than from Lima). It never overwrites the first,
-// which is what keeps refresh from producing perpetual diffs.
+// Read also reconciles declared attributes against Lima's resolved values,
+// preserving omitted defaults to avoid perpetual diffs.
 //
 // The three list attributes are held as types.List rather than as Go slices,
 // because a list can be wholly unknown — `mounts = var.mounts` where the
@@ -539,14 +538,7 @@ func reconcileDeclaredEntries(ctx context.Context, m *instanceModel, lists decla
 	}
 
 	if lists.PortForwardsManaged {
-		kept := make([]portModel, 0, len(lists.PortForwards))
-		for _, declared := range lists.PortForwards {
-			observed, ok := observedPortForward(inst, declared)
-			if !ok {
-				continue
-			}
-			kept = append(kept, observed)
-		}
+		kept := observedPortForwards(inst, lists.PortForwards)
 		diags.Append(setEntries(ctx, &m.PortForwards, kept)...)
 	}
 
@@ -599,13 +591,24 @@ func observedMount(inst lima.Instance, declared mountModel) (mountModel, bool) {
 	return out, true
 }
 
+// observedPortForwards reconciles only declared entries, excluding template additions.
+func observedPortForwards(inst lima.Instance, declared []portModel) []portModel {
+	kept := make([]portModel, 0, len(declared))
+	for _, entry := range declared {
+		if observed, ok := observedPortForward(inst, entry); ok {
+			kept = append(kept, observed)
+		}
+	}
+	return kept
+}
+
 // observedPortForward returns the declared forward updated with Lima's view.
 func observedPortForward(inst lima.Instance, declared portModel) (portModel, bool) {
 	if declared.GuestPort.IsNull() || declared.GuestPort.IsUnknown() {
 		return declared, true
 	}
 
-	found, ok := inst.Config.FindPortForward(declared.GuestPort.ValueInt64(), stringValue(declared.Protocol))
+	found, ok := inst.Config.FindPortForward(declared.GuestPort.ValueInt64(), stringValue(declared.Protocol), stringValue(declared.GuestIP))
 	if !ok {
 		return portModel{}, false
 	}
@@ -614,6 +617,14 @@ func observedPortForward(inst lima.Instance, declared portModel) (portModel, boo
 	// An unset host_port means Lima chose one, so its value is not a change.
 	if !declared.HostPort.IsNull() && declared.HostPort.ValueInt64() != found.HostPort {
 		out.HostPort = types.Int64Value(found.HostPort)
+	}
+	// Preserve omitted defaults and equivalent IP spellings, but expose a
+	// broader bind even when the configuration relies on the loopback default.
+	if !lima.ForwardIPMatches(stringValue(declared.HostIP), found.HostIP) {
+		out.HostIP = optionalString(found.HostIP)
+	}
+	if !lima.ForwardIPMatches(stringValue(declared.GuestIP), found.GuestIP) {
+		out.GuestIP = optionalString(found.GuestIP)
 	}
 	return out, true
 }

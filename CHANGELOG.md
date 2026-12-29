@@ -14,6 +14,12 @@ the steps to migrate. See
 
 ### Security
 
+- Terraform hides `lima_instance.config` and `config_overrides` in plan
+  output. State and saved plans still contain the full YAML. Check previously
+  shared output for exposed credentials.
+- Changes to `host_ip` and `guest_ip` now trigger an edit. The provider
+  verifies bindings before restart. Run `terraform plan` after upgrading to
+  catch missed changes, especially from `0.0.0.0` to loopback.
 - Releases are now built with Go 1.27.5 (v0.1.2 used 1.26.5) and
   `golang.org/x/net` v0.65.0 (v0.1.2 shipped v0.56.0). This picks up fixes for
   the HTTP/2 advisories GO-2026-6603, GO-2026-6611, GO-2026-6612 and

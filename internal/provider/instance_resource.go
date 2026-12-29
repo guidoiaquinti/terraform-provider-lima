@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
@@ -101,21 +102,20 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 					stringvalidator.ConflictsWith(path.MatchRoot(attrConfig)),
 				},
 			},
-			"config": schema.StringAttribute{
-				Optional: true,
+			attrConfig: schema.StringAttribute{
+				Optional:  true,
+				Sensitive: true,
 				MarkdownDescription: "Complete Lima YAML configuration, used instead of `template`. " +
 					"Typed attributes and `config_overrides` are merged over it. " +
 					"Stored normalised, so whitespace and key-order changes do not produce a diff. " +
 					"Conflicts with `template`. Changing this forces a new instance.\n\n" +
-					"Not marked sensitive, so changes to it are reviewable in a plan — which is the point of " +
-					"keeping a VM definition in version control. Lima YAML is configuration, not a credential " +
-					"store; if you do embed a secret here it will appear in plan output and in state, so pass it " +
-					"through a `provision` script from a sensitive variable instead.",
+					"Terraform redacts the entire document in plan output. State and saved plan files contain the full value.",
 				PlanModifiers: replace,
-				Validators:    []validator.String{YAML("config")},
+				Validators:    []validator.String{YAML(attrConfig)},
 			},
 			attrConfigOverrides: schema.StringAttribute{
-				Optional: true,
+				Optional:  true,
+				Sensitive: true,
 				MarkdownDescription: "YAML fragment merged last, as an escape hatch for Lima options without a typed attribute. " +
 					"Mappings merge key by key, sequences are replaced wholesale, and an explicit `null` removes a key. " +
 					"An empty sequence is a removal too, so `mounts: []` and `mounts: null` both clear the list. " +
@@ -124,7 +124,7 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 					"such as the home directory mount most stock templates bring in: `mounts: null` leaves the " +
 					"instance with no mounts at all. Because this layer is merged last, it also clears whatever a " +
 					"typed attribute set.\n\n" +
-					"Not marked sensitive, for the same reason as `config`.",
+					"Terraform redacts the entire fragment in plan output. State and saved plan files contain the full value.",
 				PlanModifiers: replace,
 				Validators:    []validator.String{YAML(attrConfigOverrides)},
 			},
@@ -256,7 +256,7 @@ func (r *instanceResource) Schema(ctx context.Context, _ resource.SchemaRequest,
 						},
 						"host_ip": schema.StringAttribute{
 							Optional:            true,
-							MarkdownDescription: "Host-side bind address, for example `0.0.0.0` to expose the forward beyond loopback.",
+							MarkdownDescription: "Host-side bind address. Defaults to `127.0.0.1`. Setting `0.0.0.0` exposes the forward beyond loopback.",
 						},
 					},
 				},
@@ -765,6 +765,19 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 		PortForwards:         plannedPortForwards(planLists),
 		PreviousPortForwards: configuredPortForwards(stateLists),
 	}); err != nil {
+		if errors.Is(err, lima.ErrPortForwardVerification) {
+			resp.Diagnostics.AddAttributeError(path.Root(attrPortForwards),
+				fmt.Sprintf("Unable to verify port forwards for Lima instance %q", name),
+				formatCommandError(err)+"\n\nThe provider left the instance stopped. Check the bind addresses before restarting it.")
+
+			// The edit may have applied only partially. Refresh from the prior
+			// state so the requested bind is never assumed to have taken effect.
+			read := resource.ReadResponse{State: req.State}
+			r.Read(ctx, resource.ReadRequest{State: req.State}, &read)
+			resp.State = read.State
+			resp.Diagnostics.Append(read.Diagnostics...)
+			return
+		}
 		r.addResizeError(resp, name, resize, wantRunning, err)
 
 		// A failed restart is not a failed change: the edit applied, and only
@@ -801,6 +814,15 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 		return
 	}
 
+	// Resize verified the edit while stopped. If the final read after a
+	// restart disagrees, record the observed bindings and fail the apply.
+	observed := observedPortForwards(inst, planLists.PortForwards)
+	bindingsChanged := !slices.Equal(observed, planLists.PortForwards)
+	if bindingsChanged {
+		planLists.PortForwards = observed
+		resp.Diagnostics.Append(setEntries(ctx, &plan.PortForwards, observed)...)
+	}
+
 	_, hash, diags := r.render(&plan, planLists)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -810,6 +832,11 @@ func (r *instanceResource) Update(ctx context.Context, req resource.UpdateReques
 	plan.applyInstance(inst)
 	plan.ConfigHash = types.StringValue(hash)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	if bindingsChanged {
+		resp.Diagnostics.AddAttributeError(path.Root(attrPortForwards),
+			fmt.Sprintf("Unexpected port forwards on Lima instance %q", name),
+			"Lima reports different port forwards after the update. Check the bind addresses before relying on network isolation.")
+	}
 }
 
 func (r *instanceResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {

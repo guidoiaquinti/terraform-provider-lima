@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 
 	"github.com/guidoiaquinti/terraform-provider-lima/internal/testutil"
@@ -151,6 +152,61 @@ func TestInstanceCreateWritesNoStateWhenNothingWasRegistered(t *testing.T) {
 		got := getState[instanceModel](t, state)
 		t.Errorf("state was written for an instance that was never registered: instance_name = %q",
 			got.InstanceName.ValueString())
+	}
+}
+
+func TestInstancePortForwardBindDrift(t *testing.T) {
+	t.Parallel()
+
+	fake := testutil.NewFakeLimactl()
+	inst := testutil.FakeInstance{Name: testInstanceName, Status: "Running"}
+	inst.Config.PortForwards = []testutil.FakePortForward{{
+		GuestPort: 8080, HostPort: 18080, Proto: "tcp", HostIP: "0.0.0.0", GuestIP: "127.0.0.1",
+	}}
+	fake.Seed(inst)
+	h := newResourceHarness(t, fake, instanceResourceCtor)
+
+	// Older providers could record loopback even while Lima still bound all interfaces.
+	forwards, err := portForwardsList(t, []portModel{{
+		GuestPort: types.Int64Value(8080), HostPort: types.Int64Value(18080),
+		Protocol: types.StringValue("tcp"), HostIP: types.StringValue("127.0.0.1"),
+	}}).ToTerraformValue(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := planForCreate(h, testInstanceName, map[string]tftypes.Value{
+		attrInstanceName: tfString(testInstanceName), "start": tfBool(true), attrPortForwards: forwards,
+	})
+	state, diags := h.read(plan)
+	diags.requireNoError(t)
+	got := getState[instanceModel](t, state)
+	observed := declaredOf(t, &got).PortForwards
+	if len(observed) != 1 || observed[0].HostIP.ValueString() != "0.0.0.0" || !observed[0].GuestIP.IsNull() {
+		t.Fatalf("refreshed forwards = %+v, want the actual host bind and an unset guest IP", observed)
+	}
+
+	// A successful exit alone cannot establish that the bind was narrowed.
+	fake.Script(testutil.Scripted{Command: "edit", Times: 1})
+	failed, diags := h.update(state.Raw, plan)
+	diags.requireError(t, "port forward")
+	if len(fake.CallsFor("start")) != 0 {
+		t.Error("restarted the instance with the old host bind")
+	}
+	got = getState[instanceModel](t, failed)
+	if !got.PortForwards.Equal(portForwardsList(t, observed)) || got.Start.ValueBool() {
+		t.Errorf("failed update should record the stopped instance and the old bind, got start=%v forwards=%v",
+			got.Start, got.PortForwards)
+	}
+
+	// Even a verified edit must not override a conflicting observation after start.
+	fake.Script(testutil.Scripted{Command: "start", Then: func(f *testutil.FakeLimactl) {
+		f.Seed(inst)
+	}})
+	restarted, diags := h.update(failed.Raw, plan)
+	diags.requireError(t, "port forward")
+	got = getState[instanceModel](t, restarted)
+	if !got.PortForwards.Equal(portForwardsList(t, observed)) || !got.Start.ValueBool() {
+		t.Errorf("expected the running instance's actual bind, got start=%v forwards=%v", got.Start, got.PortForwards)
 	}
 }
 

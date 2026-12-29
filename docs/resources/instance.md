@@ -133,14 +133,14 @@ That is what makes `config_hash` meaningful.
 
 Changing this is applied **in place**, stopping and restarting a running instance. A disk is locked while the instance holding it runs, so detach it here before destroying or resizing the `lima_disk`.
 - `arch` (String) Machine architecture, for example `aarch64` or `x86_64`. Changing this forces a new instance.
-- `config` (String) Complete Lima YAML configuration, used instead of `template`. Typed attributes and `config_overrides` are merged over it. Stored normalised, so whitespace and key-order changes do not produce a diff. Conflicts with `template`. Changing this forces a new instance.
+- `config` (String, Sensitive) Complete Lima YAML configuration, used instead of `template`. Typed attributes and `config_overrides` are merged over it. Stored normalised, so whitespace and key-order changes do not produce a diff. Conflicts with `template`. Changing this forces a new instance.
 
-Not marked sensitive, so changes to it are reviewable in a plan — which is the point of keeping a VM definition in version control. Lima YAML is configuration, not a credential store; if you do embed a secret here it will appear in plan output and in state, so pass it through a `provision` script from a sensitive variable instead.
-- `config_overrides` (String) YAML fragment merged last, as an escape hatch for Lima options without a typed attribute. Mappings merge key by key, sequences are replaced wholesale, and an explicit `null` removes a key. An empty sequence is a removal too, so `mounts: []` and `mounts: null` both clear the list. Changing this forces a new instance.
+Terraform redacts the entire document in plan output. State and saved plan files contain the full value.
+- `config_overrides` (String, Sensitive) YAML fragment merged last, as an escape hatch for Lima options without a typed attribute. Mappings merge key by key, sequences are replaced wholesale, and an explicit `null` removes a key. An empty sequence is a removal too, so `mounts: []` and `mounts: null` both clear the list. Changing this forces a new instance.
 
 Removing a key here is the only way to drop something a `template` contributed, such as the home directory mount most stock templates bring in: `mounts: null` leaves the instance with no mounts at all. Because this layer is merged last, it also clears whatever a typed attribute set.
 
-Not marked sensitive, for the same reason as `config`.
+Terraform redacts the entire fragment in plan output. State and saved plan files contain the full value.
 - `cpus` (Number) Number of virtual CPUs. Must be greater than zero. Changing this is applied **in place** via `limactl edit`. Because Lima cannot edit a running instance, a running VM is stopped, reconfigured and started again, which means brief downtime.
 - `disk` (String) Primary disk size, for example `50GiB`. Growing is applied **in place** via `limactl edit`, stopping and restarting a running instance. Shrinking is rejected at plan time, because Lima cannot shrink a disk.
 - `memory` (String) Memory size, for example `4GiB` or `8192MiB`. Sizes are compared by byte count, so equivalent spellings do not differ. Changing this is applied **in place** via `limactl edit`, stopping and restarting a running instance.
@@ -192,7 +192,7 @@ Required:
 Optional:
 
 - `guest_ip` (String) Guest-side bind address. Leave unset unless you know the guest networking mode provides it.
-- `host_ip` (String) Host-side bind address, for example `0.0.0.0` to expose the forward beyond loopback.
+- `host_ip` (String) Host-side bind address. Defaults to `127.0.0.1`. Setting `0.0.0.0` exposes the forward beyond loopback.
 - `host_port` (Number) Port on the host, 1-65535. Defaults to Lima's own choice when omitted.
 - `protocol` (String) Protocol, `tcp` or `udp`. Defaults to `tcp`.
 
@@ -381,22 +381,16 @@ Terraform, state is updated to match reality, so `terraform plan` shows an
 ordinary diff and `terraform apply` **restores it in place** — the instance is
 stopped, reconfigured and started again, not recreated.
 
-Only **declared** entries are compared. Lima's resolved lists also contain
-entries the base template contributed (the default templates mount your home
-directory) and defaults Lima filled in such as `guestIP`. Those are never
-written into state, so they cannot cause a plan to propose removing blocks you
-never wrote.
+Template additions stay out of state.
 
-False positives are avoided by:
+- Paths account for macOS `/tmp` and `/private/tmp`. An omitted `mount_point`
+  stays unset when Lima uses the host path.
+- An omitted `host_port` lets Lima choose. Omitted `host_ip` and `guest_ip`
+  default to `127.0.0.1`. Equivalent IP spellings compare equal.
 
-- comparing paths after cleaning, tolerating macOS `/tmp` → `/private/tmp`;
-- keeping an unset `mount_point` unset while Lima is only reporting its
-  default, which is the location itself;
-- keeping an unset `host_port` unset, since Lima chose that value.
-
-An earlier release only emitted a warning here, because the sole remedy then
-was destroying the VM. Now that mounts and port forwards are reconcilable, a
-diff is both safer and more useful.
+**Removing `host_ip` from a declared forward restores loopback.** An address
+change alone triggers an edit. The provider verifies the resolved bindings
+before restart. A failed check leaves the VM stopped for inspection.
 
 ## Protection behaviour
 

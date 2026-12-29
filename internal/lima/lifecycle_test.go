@@ -1122,6 +1122,56 @@ func TestServiceResizePortForwards(t *testing.T) {
 	}
 }
 
+func TestServiceResizePortForwardAddresses(t *testing.T) {
+	t.Parallel()
+
+	const loopback = "127.0.0.1"
+	for _, tc := range []struct {
+		name               string
+		oldHost, newHost   string
+		oldGuest, newGuest string
+		wantEdits          int
+	}{
+		{name: "narrow host bind", oldHost: "0.0.0.0", newHost: loopback, wantEdits: 1},
+		{name: "reset host bind to default", oldHost: "0.0.0.0", wantEdits: 1},
+		{name: "change guest address", oldGuest: "0.0.0.0", newGuest: loopback, wantEdits: 1},
+		{name: "Lima filled defaults", oldHost: loopback, oldGuest: loopback},
+		{name: "equivalent IPv6 addresses", oldHost: "::1", newHost: "0:0:0:0:0:0:0:1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fake := testutil.NewFakeLimactl()
+			inst := testutil.FakeInstance{Name: "dev", Status: "Running"}
+			inst.Config.PortForwards = []testutil.FakePortForward{{
+				GuestPort: 8080, HostPort: 18080, Proto: "tcp", HostIP: tc.oldHost, GuestIP: tc.oldGuest,
+			}}
+			fake.Seed(inst)
+			svc := newService(t, fake)
+
+			desired := []lima.PortForward{{
+				GuestPort: 8080, HostPort: 18080, Proto: "tcp", HostIP: tc.newHost, GuestIP: tc.newGuest,
+			}}
+			if err := svc.Resize(t.Context(), lima.ResizeParams{
+				Name: "dev", PortForwards: &desired, WantRunning: true,
+			}); err != nil {
+				t.Fatalf("Resize: %v", err)
+			}
+			for _, cmd := range []string{"stop", "edit", "start"} {
+				if n := len(fake.CallsFor(cmd)); n != tc.wantEdits {
+					t.Errorf("%s invoked %d times, want %d", cmd, n, tc.wantEdits)
+				}
+			}
+			if tc.wantEdits != 0 {
+				got, _ := fake.Get("dev")
+				p := got.Config.PortForwards
+				if len(p) != 1 || p[0].HostIP != tc.newHost || p[0].GuestIP != tc.newGuest {
+					t.Errorf("resolved forwards = %+v, want %+v", p, desired)
+				}
+			}
+		})
+	}
+}
+
 func TestServiceResizeMountsAndCPUsTogether(t *testing.T) {
 	t.Parallel()
 

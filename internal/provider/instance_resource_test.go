@@ -831,6 +831,24 @@ func TestReconcileDeclaredEntriesPortForwards(t *testing.T) {
 		}
 	})
 
+	t.Run("same port on different guest addresses", func(t *testing.T) {
+		t.Parallel()
+		vm := runningInstance()
+		vm.Config.PortForwards = []lima.PortForwardView{
+			{GuestPort: 8080, GuestIP: "127.0.0.1", HostIP: "127.0.0.1"},
+			{GuestPort: 8080, GuestIP: "::1", HostIP: "0.0.0.0"},
+		}
+		declared := []portModel{
+			{GuestPort: types.Int64Value(8080)},
+			{GuestPort: types.Int64Value(8080), GuestIP: types.StringValue("0:0:0:0:0:0:0:1")},
+		}
+		got := observedPortForwards(vm, declared)
+		if len(got) != 2 || !got[0].HostIP.IsNull() || !got[0].GuestIP.IsNull() ||
+			!got[1].GuestIP.Equal(declared[1].GuestIP) || got[1].HostIP.ValueString() != "0.0.0.0" {
+			t.Errorf("expected only the second host bind to drift, got %+v", got)
+		}
+	})
+
 	t.Run("unset host port stays null", func(t *testing.T) {
 		t.Parallel()
 		model := instanceModel{PortForwards: portForwardsList(t, []portModel{{

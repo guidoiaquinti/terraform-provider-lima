@@ -283,22 +283,16 @@ Terraform, state is updated to match reality, so `terraform plan` shows an
 ordinary diff and `terraform apply` **restores it in place** — the instance is
 stopped, reconfigured and started again, not recreated.
 
-Only **declared** entries are compared. Lima's resolved lists also contain
-entries the base template contributed (the default templates mount your home
-directory) and defaults Lima filled in such as `guestIP`. Those are never
-written into state, so they cannot cause a plan to propose removing blocks you
-never wrote.
+Template additions stay out of state.
 
-False positives are avoided by:
+- Paths account for macOS `/tmp` and `/private/tmp`. An omitted `mount_point`
+  stays unset when Lima uses the host path.
+- An omitted `host_port` lets Lima choose. Omitted `host_ip` and `guest_ip`
+  default to `127.0.0.1`. Equivalent IP spellings compare equal.
 
-- comparing paths after cleaning, tolerating macOS `/tmp` → `/private/tmp`;
-- keeping an unset `mount_point` unset while Lima is only reporting its
-  default, which is the location itself;
-- keeping an unset `host_port` unset, since Lima chose that value.
-
-An earlier release only emitted a warning here, because the sole remedy then
-was destroying the VM. Now that mounts and port forwards are reconcilable, a
-diff is both safer and more useful.
+**Removing `host_ip` from a declared forward restores loopback.** An address
+change alone triggers an edit. The provider verifies the resolved bindings
+before restart. A failed check leaves the VM stopped for inspection.
 
 ## Protection behaviour
 

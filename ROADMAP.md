@@ -97,11 +97,8 @@ Understood, measured, and left alone deliberately.
 - **Disk lookups list every disk.** `limactl disk list` accepts no name
   argument, so there is no scoped equivalent of the instance fix above. A Lima
   limitation, not a choice.
-- **`config` and `config_overrides` are not sensitive.** Marking them made every
-  change to the primary configuration attribute render as `(sensitive value)`,
-  which defeats reviewing a VM definition in version control. A secret written
-  into raw Lima YAML will therefore appear in plan output and state; pass one
-  through a `provisions` script from a sensitive variable instead.
+- Terraform hides the full `config` and `config_overrides` diffs to protect
+  credentials. Review YAML changes at the source.
 - **No `ssh_identity_file`.** Lima reports the path, but the schema deliberately
   excludes anything named like key material, and a test enforces it. Use
   `ssh_config` with `ssh -F`.

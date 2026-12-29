@@ -1263,6 +1263,52 @@ resource "lima_instance" "test" {
 	})
 }
 
+// Keep the VM stopped so the initial wildcard bind never opens a listener.
+// Check Lima directly because the state alone used to report a successful edit.
+func TestAccInstanceNarrowsHostBind(t *testing.T) {
+	name := accName("bind")
+	t.Cleanup(func() { destroyInstance(t, name) })
+
+	step := func(ip string) resource.TestStep {
+		return resource.TestStep{
+			Config: accProviderConfig() + fmt.Sprintf(`
+resource "lima_instance" "test" {
+  name     = %q
+  template = %q
+  start    = false
+  port_forwards = [{
+    guest_port = 8080
+    host_port  = 18080
+    host_ip    = %q
+  }]
+}
+`, name, accTemplate, ip),
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr("lima_instance.test", "port_forwards.0.host_ip", ip),
+				func(*terraform.State) error {
+					inst, err := accClient(t).Inspect(t.Context(), name)
+					if err != nil {
+						return err
+					}
+					p, ok := inst.Config.FindPortForward(8080, "tcp", "")
+					if !ok || p.HostIP != ip {
+						return fmt.Errorf("Lima reports %+v, want host IP %s", inst.Config.PortForwards, ip)
+					}
+					return nil
+				},
+			),
+		}
+	}
+
+	resource.Test(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		ErrorCheck:               accDumpLogsOnError(t),
+		CheckDestroy:             checkLimaAbsent(t, name),
+		Steps:                    []resource.TestStep{step("0.0.0.0"), step("127.0.0.1")},
+	})
+}
+
 // TestAccInstanceConfigOverridesClearsTemplateMounts is the end-to-end guard
 // for issue #12.
 //
