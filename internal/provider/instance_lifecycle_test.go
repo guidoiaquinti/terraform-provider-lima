@@ -5,6 +5,8 @@ package provider
 
 import (
 	"maps"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -62,6 +64,65 @@ func TestInstanceCreateRecordsObservedState(t *testing.T) {
 	}
 	if _, ok := fake.Get(testInstanceName); !ok {
 		t.Error("no instance was created")
+	}
+}
+
+func TestInstanceCreateReportsFailedDocumentCleanup(t *testing.T) {
+	for _, tc := range []struct {
+		name, failure string
+	}{
+		{name: "successful create"},
+		{name: "failed create", failure: "could not register VM"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("TMPDIR", dir)
+			t.Setenv("TMP", dir)
+			t.Setenv("TEMP", dir)
+			fake := testutil.NewFakeLimactl()
+			if tc.failure != "" {
+				fake.CreateFailsFor = map[string]string{testInstanceName: tc.failure}
+			}
+			h := newResourceHarness(t, fake, instanceResourceCtor)
+
+			// A non-empty directory makes os.Remove fail even as root.
+			fake.ReadFile = func(path string) ([]byte, error) {
+				if err := os.Rename(path, path+".saved"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(path, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				doc := filepath.Join(path, "document")
+				if err := os.Rename(path+".saved", doc); err != nil {
+					t.Fatal(err)
+				}
+				return os.ReadFile(doc)
+			}
+			state, diags := h.create(planForCreate(h, testInstanceName, map[string]tftypes.Value{
+				"config_overrides": tfString("env:\n  TOKEN: dummy-cleanup-secret\n"),
+				"protect":          tfBool(true),
+			}))
+			if tc.failure != "" {
+				diags.requireError(t, tc.failure)
+				if !state.Raw.IsNull() {
+					t.Error("failed create recorded a nonexistent VM")
+				}
+			} else {
+				diags.requireNoError(t)
+				if !getState[instanceModel](t, state).Protect.ValueBool() {
+					t.Error("cleanup failure interrupted protection")
+				}
+			}
+			for _, command := range []string{"validate", "create"} {
+				if !diags.hasWarning("terraform-provider-lima-" + command + "-") {
+					t.Errorf("missing %s cleanup warning: %s", command, diags.text())
+				}
+			}
+			if strings.Contains(diags.text(), "dummy-cleanup-secret") {
+				t.Error("diagnostics exposed the document")
+			}
+		})
 	}
 }
 

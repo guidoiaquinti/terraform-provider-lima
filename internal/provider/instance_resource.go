@@ -545,6 +545,10 @@ func (r *instanceResource) Create(ctx context.Context, req resource.CreateReques
 		Protect:  boolValue(plan.Protect),
 		Validate: true,
 	})
+	if result.CleanupErr != nil {
+		resp.Diagnostics.AddWarning("Unable to remove temporary Lima configuration",
+			"Check the paths below and remove any leftover YAML files. They may contain secrets.\n\n"+result.CleanupErr.Error())
+	}
 	if err != nil {
 		r.addCreateError(resp, name, result, err)
 		// When Lima registered the instance despite the failure, state must

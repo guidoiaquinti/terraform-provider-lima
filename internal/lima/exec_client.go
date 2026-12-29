@@ -288,14 +288,10 @@ func (c *ExecClient) Inspect(ctx context.Context, name string) (Instance, error)
 
 // Validate implements Client.
 func (c *ExecClient) Validate(ctx context.Context, doc []byte) error {
-	path, cleanup, err := writeTempDocument(doc, "validate")
-	if err != nil {
+	return withTempDocument(doc, "validate", func(path string) error {
+		_, err := c.run(ctx, validateArgs(path))
 		return err
-	}
-	defer cleanup()
-
-	_, err = c.run(ctx, validateArgs(path))
-	return err
+	})
 }
 
 // ResolveTemplate implements Client.
@@ -313,19 +309,13 @@ func (c *ExecClient) ResolveTemplate(ctx context.Context, ref string) (Template,
 
 // Create implements Client.
 func (c *ExecClient) Create(ctx context.Context, req CreateRequest) error {
-	path, cleanup, err := writeTempDocument(req.Document, "create")
-	if err != nil {
+	return withTempDocument(req.Document, "create", func(path string) error {
+		_, err := c.run(ctx, createArgs(req.Name, path))
+		if err != nil && IsAlreadyExists(err) {
+			return fmt.Errorf("%w: %q", ErrAlreadyExists, req.Name)
+		}
 		return err
-	}
-	// The temporary file is removed even if create fails or the context is
-	// cancelled mid-flight.
-	defer cleanup()
-
-	_, err = c.run(ctx, createArgs(req.Name, path))
-	if err != nil && IsAlreadyExists(err) {
-		return fmt.Errorf("%w: %q", ErrAlreadyExists, req.Name)
-	}
-	return err
+	})
 }
 
 // Edit implements Client.
@@ -371,28 +361,42 @@ func (c *ExecClient) Unprotect(ctx context.Context, name string) error {
 	return err
 }
 
-// writeTempDocument writes a rendered configuration to a private temporary
-// file and returns its path plus a cleanup function.
-//
-// os.CreateTemp creates with O_EXCL and mode 0600, so the file cannot be an
-// attacker-planted symlink and cannot be read by other users. The document may
-// contain provisioning scripts, so those permissions matter.
-func writeTempDocument(doc []byte, purpose string) (string, func(), error) {
+// A cleanup failure can accompany either a successful or a failed command.
+type documentCleanupError struct {
+	operation error
+	removal   error
+}
+
+func (e *documentCleanupError) Error() string {
+	return errors.Join(e.operation, e.removal).Error()
+}
+
+func (e *documentCleanupError) Unwrap() []error {
+	if e.operation == nil {
+		return []error{e.removal}
+	}
+	return []error{e.operation, e.removal}
+}
+
+// withTempDocument gives Lima a private (0600) YAML file for one command.
+func withTempDocument(doc []byte, purpose string, run func(string) error) (err error) {
 	f, err := os.CreateTemp("", "terraform-provider-lima-"+purpose+"-*.yaml")
 	if err != nil {
-		return "", func() {}, fmt.Errorf("creating temporary Lima configuration: %w", err)
+		return fmt.Errorf("creating temporary Lima configuration: %w", err)
 	}
 	path := f.Name()
-	cleanup := func() { _ = os.Remove(path) }
+	defer func() {
+		if removeErr := os.Remove(path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			err = &documentCleanupError{operation: err, removal: removeErr}
+		}
+	}()
 
 	if _, err := f.Write(doc); err != nil {
 		_ = f.Close()
-		cleanup()
-		return "", func() {}, fmt.Errorf("writing temporary Lima configuration: %w", err)
+		return fmt.Errorf("writing temporary Lima configuration: %w", err)
 	}
 	if err := f.Close(); err != nil {
-		cleanup()
-		return "", func() {}, fmt.Errorf("closing temporary Lima configuration: %w", err)
+		return fmt.Errorf("closing temporary Lima configuration: %w", err)
 	}
-	return path, cleanup, nil
+	return run(path)
 }
