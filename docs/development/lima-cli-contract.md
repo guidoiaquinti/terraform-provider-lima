@@ -383,8 +383,9 @@ acceptance tests.
 
 ### 12.9 Resolving templates
 
-`limactl template copy --fill <ref> -` prints resolved YAML with defaults
-without creating a VM. Compare disk image URLs when adopting an instance.
+`limactl template copy --fill -- <ref> -` prints resolved YAML without
+creating a VM. The `--` keeps a leading dash in the reference from turning
+it into an option. Verified with Lima 2.3.2.
 
 | Template          | Resolved image                                     |
 | ----------------- | -------------------------------------------------- |
@@ -522,7 +523,7 @@ Treat `null` and `[]` as equivalent when reading an empty list.
 | start          | `limactl start --tty=false <name>`                            |
 | stop           | `limactl stop --tty=false <name>`                             |
 | delete         | `limactl delete --tty=false --force <name>`                   |
-| resolve template | `limactl template copy --fill <ref> -`                      |
+| resolve template | `limactl template copy --fill -- <ref> -`                   |
 | disk list      | `limactl disk list --json`                                    |
 | disk create    | `limactl disk create <name> --size <s> [--format <f>]`        |
 | disk resize    | `limactl disk resize <name> --size <s>`                       |

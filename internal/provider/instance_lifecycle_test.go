@@ -731,6 +731,8 @@ func TestUpdateWarnsWhenAnAdoptedTemplateCannotBeTheRightOne(t *testing.T) {
 	t.Parallel()
 
 	fake := testutil.NewFakeLimactl()
+	const ref = "--team's alpine.yaml"
+	fake.TemplateImages[ref] = fake.TemplateImages["template:alpine"]
 	// Seeded with Fedora's image, then told it came from alpine.
 	fake.Seed(testutil.FakeInstance{
 		Name:   testInstanceName,
@@ -753,7 +755,7 @@ func TestUpdateWarnsWhenAnAdoptedTemplateCannotBeTheRightOne(t *testing.T) {
 	plan := h.value(map[string]tftypes.Value{
 		"name":          tfString(testInstanceName),
 		"instance_name": tfString(testInstanceName),
-		"template":      tfString("template:alpine"),
+		"template":      tfString(ref),
 		"start":         tfBool(false),
 		"protect":       tfBool(false),
 	})
@@ -763,6 +765,9 @@ func TestUpdateWarnsWhenAnAdoptedTemplateCannotBeTheRightOne(t *testing.T) {
 
 	if !diags.hasWarning("does not match") {
 		t.Errorf("adopting a template the images refute produced no warning; diagnostics:\n%s", diags.text())
+	}
+	if !diags.hasWarning(ref) || diags.hasWarning("limactl template copy") {
+		t.Errorf("expected the template as data, outside any shell command: %s", diags.text())
 	}
 }
 

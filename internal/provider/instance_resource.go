@@ -1108,15 +1108,9 @@ func (r *instanceResource) verifyAdoptedTemplate(ctx context.Context, name, temp
 	if match == lima.TemplateMismatch {
 		diags.AddAttributeWarning(path.Root("template"),
 			"Declared template does not match the instance",
-			fmt.Sprintf("Instance %q uses none of the disk images that %q resolves to, so it was "+
-				"almost certainly not created from that template.\n\n"+
-				"The declaration has been recorded anyway, because Lima does not track which template "+
-				"an instance came from and the value only takes effect if the instance is later "+
-				"replaced. At that point it would be rebuilt from %q.\n\n"+
-				"Compare them with:\n\n"+
-				"    limactl list --format json %s\n"+
-				"    limactl template copy --fill %s -",
-				name, template, template, name, template))
+			fmt.Sprintf("Instance %q and template %q share no disk images. "+
+				"The provider recorded the template for future replacements. "+
+				"Check the image URLs before replacing this instance.", name, template))
 	}
 
 	return diags

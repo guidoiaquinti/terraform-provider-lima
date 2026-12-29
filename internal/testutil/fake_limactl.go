@@ -701,21 +701,17 @@ func info(msg string) string {
 	return fmt.Sprintf("time=%q level=info msg=%q\n", "2026-07-27T00:00:00+02:00", msg)
 }
 
-// templateCopy reproduces `limactl template copy --fill <ref> -`, emitting
+// templateCopy reproduces `limactl template copy --fill -- <ref> -`, emitting
 // just enough YAML for the provider's parser.
 func (f *FakeLimactl) templateCopy(args []string) (string, string, int, error) {
 	if len(args) < 2 || args[1] != "copy" {
 		return "", fatal(fmt.Sprintf("fake limactl: unsupported template subcommand %v", args)), 1, nil
 	}
 
-	ref := ""
-	for _, a := range args[2:] {
-		if strings.HasPrefix(a, "-") || a == "copy" {
-			continue
-		}
-		ref = a
-		break
+	if len(args) != 6 || args[2] != "--fill" || args[3] != "--" || args[5] != "-" {
+		return "", fatal("fake limactl: expected template copy --fill -- <ref> -"), 1, nil
 	}
+	ref := args[4]
 
 	// The dispatch switch in Run already holds f.mu; locking again here would
 	// deadlock.

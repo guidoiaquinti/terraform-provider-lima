@@ -45,7 +45,7 @@ func validateArgs(path string) []string { return []string{"validate", path} }
 // it inlines external dependencies, which is slower and changes nothing about
 // the image list.
 func templateCopyArgs(ref string) []string {
-	return []string{"template", "copy", "--fill", ref, "-"}
+	return []string{"template", "copy", "--fill", "--", ref, "-"}
 }
 
 func createArgs(name, path string) []string {

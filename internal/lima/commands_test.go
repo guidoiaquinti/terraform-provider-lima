@@ -35,6 +35,11 @@ func TestCommandArguments(t *testing.T) {
 		},
 		{"validate", validateArgs("/tmp/x.yaml"), []string{"validate", "/tmp/x.yaml"}},
 		{
+			"template reference beginning with a dash",
+			templateCopyArgs("--help"),
+			[]string{"template", "copy", "--fill", "--", "--help", "-"},
+		},
+		{
 			"create",
 			createArgs("dev", "/tmp/x.yaml"),
 			[]string{"create", "--tty=false", "--name=dev", "/tmp/x.yaml"},
