@@ -1,4 +1,4 @@
-# An additional disk, attached to an instance.
+# Attach a data disk to a VM.
 
 terraform {
   required_providers {
@@ -19,24 +19,18 @@ resource "lima_instance" "dev" {
   name     = "project-dev"
   template = "template:ubuntu"
 
-  # Referencing the disk resource rather than hardcoding the name gives
-  # Terraform the dependency it needs to destroy them in the right order.
+  # The reference ensures Terraform destroys the VM before the disk.
   additional_disks = [lima_disk.data.name]
 }
 
-# Growing the disk is an in-place update; the data on it survives.
-#
-#   terraform apply -var ...   # after changing size to "100GiB"
-#
-# Shrinking is rejected during planning, because Lima cannot shrink a disk.
+# Stop the VM before increasing size. Lima cannot shrink disks.
 
 output "guest_path" {
-  # Lima mounts an additional disk at /mnt/lima-<name> by default.
+  # Default guest path: /mnt/lima-<name>.
   value = lima_disk.data.mount_point
 }
 
 output "in_use" {
-  # Lima locks a disk only while the instance holding it is running. While
-  # locked, the disk cannot be resized or destroyed.
+  # A running VM locks the disk against resize and deletion.
   value = lima_disk.data.in_use_by
 }

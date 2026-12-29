@@ -4,23 +4,13 @@ subcategory: ""
 description: |-
   Manages an additional Lima disk through limactl disk.
 ---
-<!--
-  GENERATED FILE - DO NOT EDIT.
-
-  Source: templates/resources/disk.md.tmpl
-  Regenerate: make docs      (make docs-check fails if this file disagrees)
-
-  The attribute reference comes from the provider schema, so it cannot drift
-  from the code. The narrative around it is hand-written in the template.
--->
+<!-- Generated from templates/resources/disk.md.tmpl with make docs. -->
 
 # lima_disk (Resource)
 
-Manages an additional Lima disk.
-
-Disks exist independently of instances. Attach one with the `additional_disks`
-attribute of [`lima_instance`](instance.md); Lima mounts it in the guest at the
-disk's `mount_point`, normally `/mnt/lima-<name>`.
+Manage a data disk independently of a VM. Attach it through
+[`lima_instance.additional_disks`](instance.md). Referencing the disk by
+resource name lets Terraform destroy the VM first.
 
 ## Example usage
 
@@ -44,80 +34,34 @@ output "guest_path" {
 
 {{ .SchemaMarkdown | trimspace }}
 
-## Timeouts
-
-- `create` — default `30m`
-- `update` — default `20m`
-- `delete` — default `20m`
-- `read` — default `2m`
-
-Setting the provider's `default_timeout` replaces **all four**. Leave it unset to
-keep the per-operation defaults above.
-
-`timeouts` is an **attribute**, not a block, so it takes an equals sign:
-
-```hcl
-resource "lima_disk" "data" {
-  # ...
-  timeouts = {
-    create = "10m"
-  }
-}
-```
-
 ## Update versus replacement
 
-| Attribute | Update behaviour                                       |
-| --------- | ------------------------------------------------------ |
-| `name`    | Replace                                                |
-| `size`    | **In place** growth; shrinking fails at plan time      |
-| `format`  | Replace                                                |
+| Attribute | Update behaviour |
+| --- | --- |
+| `name` | Replace |
+| `size` | In place, growth only |
+| `format` | Replace |
 
-Growing is in place because replacing a disk destroys its contents — the exact
-thing an additional disk exists to avoid.
+**Replacement deletes the disk contents.** To shrink a disk, create a smaller
+one and migrate the data. Planning rejects a smaller `size`.
 
-## Locking: a disk is busy only while its instance runs
+## Disk locks
 
-Lima locks a disk while the instance holding it is **running**. Attaching a
-disk to a *stopped* instance does not lock it, and `in_use_by` reports null.
+A running VM locks its attached disks. Set `start = false` and apply, or
+run `limactl stop <name>`, before resizing or deleting a locked disk.
+A stopped VM releases the lock even if the disk remains attached.
 
-While locked, Lima refuses to resize or delete the disk, and so does the
-provider:
+The provider never stops another resource or runs `limactl disk unlock`
+to bypass a lock. Forcing a live lock open risks corruption.
 
-```text
-Error: Unable to delete Lima disk "project-data"
+If you hardcode the disk name, add `depends_on = [lima_disk.data]` to the
+instance to preserve destroy order.
 
-The disk "project-data" is held by running instance "project-dev".
+## Timeouts
 
-Lima locks a disk while the instance holding it is running, and the provider
-does not stop other people's instances to get around that.
-
-Stop the instance first — set `start = false` on it and apply, or run
-`limactl stop project-dev` — then destroy the disk.
-```
-
-The provider deliberately does **not** stop the instance for you. One resource
-silently acting on another is not a decision a provider should make, and the
-instance may be doing something you care about.
-
-It also never calls `limactl disk unlock`. That command exists to clear a stale
-lock left by a force-stopped instance, and the provider cannot tell a stale
-lock from a live one — unlocking a disk a running VM is writing to risks
-corrupting it.
-
-### Ordering when destroying both
-
-Terraform destroys the instance before the disk when the instance references
-`lima_disk.data.name`, which is the usual case and works without help. If you
-hardcode the disk name instead, add an explicit dependency:
-
-```hcl
-resource "lima_instance" "dev" {
-  # ...
-  additional_disks = ["project-data"]
-  depends_on       = [lima_disk.data]
-}
-```
+Create defaults to `30m`, update and delete to `20m`, and read to `2m`.
+An operation setting such as `timeouts = { create = "10m" }` overrides
+the provider's `default_timeout`.
 
 ## Import
 
@@ -125,10 +69,6 @@ resource "lima_instance" "dev" {
 $ terraform import lima_disk.data project-data
 ```
 
-Everything about a disk is observable, so import records `size`,
-`actual_format`, `dir`, `mount_point` and `in_use_by`, and a matching
-configuration plans clean.
-
-`format` is left unset, because Lima reports what it stored rather than what
-was requested — recording `raw` would fight a configuration that asked for
-`qcow2` on a `vz` host.
+Import records the size, stored format, directory, mount point and lock
+holder. Leave `format` unset to avoid replacement. Lima reports only
+`actual_format`, which can differ from the original request.

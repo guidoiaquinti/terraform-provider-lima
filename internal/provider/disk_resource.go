@@ -47,43 +47,32 @@ func (r *diskResource) Configure(_ context.Context, req resource.ConfigureReques
 
 func (r *diskResource) Schema(ctx context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manages an additional Lima disk through `limactl disk`.\n\n" +
-			"Additional disks exist independently of instances and can be attached to one with the " +
-			"`additional_disks` attribute of `lima_instance`. A disk is locked while the instance " +
-			"holding it is **running**, and cannot be resized or destroyed until that instance stops.",
+		MarkdownDescription: "Manages an independent Lima data disk. Attach it with `lima_instance.additional_disks`.",
 		Attributes: map[string]schema.Attribute{
 			"name": schema.StringAttribute{
-				Required: true,
-				MarkdownDescription: "Disk name, which is also the import ID. " +
-					"Unlike `lima_instance`, the provider's `name_prefix` is **not** applied: disks are " +
-					"referenced by their real name in an instance's `additional_disks`. " +
-					"Changing this forces a new disk.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-				Validators:    []validator.String{InstanceName()},
+				Required:            true,
+				MarkdownDescription: "Disk name and import ID. `name_prefix` applies only to VMs. Renaming replaces the disk.",
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Validators:          []validator.String{InstanceName()},
 			},
 			"size": schema.StringAttribute{
-				Required: true,
-				MarkdownDescription: "Disk size, for example `50GiB`. " +
-					"Growing is applied **in place**. Shrinking is rejected at plan time, because Lima " +
-					"cannot shrink a disk and replacing it would destroy its contents.",
-				PlanModifiers: []planmodifier.String{DiskGrowOnly()},
-				Validators:    []validator.String{Size("size")},
+				Required:            true,
+				MarkdownDescription: "Size such as `50GiB`. Growth preserves data. Planning rejects shrinking.",
+				PlanModifiers:       []planmodifier.String{DiskGrowOnly()},
+				Validators:          []validator.String{Size("size")},
 			},
 			"format": schema.StringAttribute{
-				Optional: true,
-				MarkdownDescription: "Disk format requested at creation, for example `qcow2` or `raw`. " +
-					"Changing this forces a new disk.\n\n" +
-					"Lima may store a different format than requested — the `vz` driver requires raw " +
-					"images, so a `qcow2` request is converted. This attribute records what was asked " +
-					"for; see `actual_format` for what Lima reports.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
-				Validators:    []validator.String{KnownValue("format", []string{"qcow2", "raw"})},
+				Optional:            true,
+				MarkdownDescription: "Requested format (`qcow2` or `raw`). Changes replace the disk. The `vz` backend converts images to `raw`.",
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				Validators:          []validator.String{KnownValue("format", []string{"qcow2", "raw"})},
 			},
 			"timeouts": timeouts.Attributes(ctx, timeouts.Opts{
-				Create: true,
-				Update: true,
-				Delete: true,
-				Read:   true,
+				Create: true, Read: true, Update: true, Delete: true,
+				CreateDescription: "Time limit for disk creation, e.g. 10m.",
+				ReadDescription:   "Time limit for refreshing disk state.",
+				UpdateDescription: "Time limit for growing the disk.",
+				DeleteDescription: "Time limit for deletion. Apply this setting before destroying the disk.",
 			}),
 
 			// Computed.
@@ -91,9 +80,8 @@ func (r *diskResource) Schema(ctx context.Context, _ resource.SchemaRequest, res
 			// own — `limactl list --list-fields` has none — so an `id` here could only
 			// repeat `name`, which is Lima's actual primary key.
 			"actual_format": schema.StringAttribute{
-				Computed: true,
-				MarkdownDescription: "The format Lima reports for the stored image, which may differ from " +
-					"the requested `format`.",
+				Computed:            true,
+				MarkdownDescription: "Stored image format reported by Lima.",
 			},
 			"dir": schema.StringAttribute{
 				Computed:            true,
@@ -101,16 +89,13 @@ func (r *diskResource) Schema(ctx context.Context, _ resource.SchemaRequest, res
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"mount_point": schema.StringAttribute{
-				Computed: true,
-				MarkdownDescription: "Guest path the disk is mounted at when attached, which Lima defaults " +
-					"to `/mnt/lima-<name>`.",
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				Computed:            true,
+				MarkdownDescription: "Guest mount path, usually `/mnt/lima-<name>`.",
+				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"in_use_by": schema.StringAttribute{
-				Computed: true,
-				MarkdownDescription: "Name of the **running** instance currently holding this disk, or null. " +
-					"A disk attached to a stopped instance reports null, because Lima only locks it while " +
-					"the instance runs.",
+				Computed:            true,
+				MarkdownDescription: "Running VM holding the disk lock, or `null` when unlocked.",
 			},
 		},
 	}

@@ -5,14 +5,13 @@ body:
   - type: markdown
     attributes:
       value: |
-        Please check `ROADMAP.md` first. Several capabilities are deliberately
-        out of scope, with the reasoning recorded there.
+        Check `ROADMAP.md` for planned features and scope.
 
   - type: textarea
     id: problem
     attributes:
       label: What problem would this solve?
-      description: Describe the situation, not just the proposed feature.
+      description: Describe your use case.
     validations:
       required: true
 
@@ -28,8 +27,6 @@ body:
     attributes:
       label: Which limactl command supports this?
       description: |
-        The provider only does what `limactl` supports non-interactively. If
-        there is a command or documented workflow behind this, naming it makes
-        the request far easier to act on.
+        Include the non-interactive command or a link to the documented workflow.
     validations:
       required: true

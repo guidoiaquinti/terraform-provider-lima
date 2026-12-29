@@ -275,16 +275,10 @@ func TestSensitiveAttributesAreMarked(t *testing.T) {
 	resp := &fwresource.SchemaResponse{}
 	NewInstanceResource().Schema(context.Background(), fwresource.SchemaRequest{}, resp)
 
-	// config and config_overrides are deliberately NOT sensitive. Marking them
-	// rendered every change to the primary configuration attribute as
-	// "(sensitive value)", so a user editing one line of Lima YAML could not
-	// review the diff — the opposite of what keeping a VM definition in version
-	// control is for. Redaction still happens where content would leak without
-	// the user asking for it: parse errors never echo the document, and
-	// RedactArgs masks sensitive flags.
-	for _, name := range []string{"config", attrConfigOverrides} {
-		if resp.Schema.Attributes[name].IsSensitive() {
-			t.Errorf("attribute %q is marked sensitive; plan diffs for it become unreviewable", name)
+	// Either YAML layer can contain credentials, even when supplied as a literal.
+	for _, name := range []string{attrConfig, attrConfigOverrides} {
+		if !resp.Schema.Attributes[name].IsSensitive() {
+			t.Errorf("attribute %q should be marked sensitive", name)
 		}
 	}
 

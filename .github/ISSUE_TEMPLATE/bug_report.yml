@@ -5,9 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Before filing, please check `docs/resources/instance.md` — several
-        behaviours that look like bugs are documented limitations of this
-        release, particularly around replacement and import.
+        Check `docs/resources/instance.md` for replacement and import rules.
 
   - type: input
     id: provider-version
@@ -62,7 +60,7 @@ body:
     id: actual
     attributes:
       label: Actual behaviour
-      description: Include the full error output.
+      description: Include the error output with secrets removed.
     validations:
       required: true
 
@@ -71,8 +69,8 @@ body:
     attributes:
       label: Debug output
       description: |
-        Output of `TF_LOG=DEBUG terraform apply`. Review it before pasting;
-        it includes host paths and configuration metadata.
+        Review `TF_LOG=DEBUG terraform apply` output for secrets, host paths and
+        configuration metadata before sharing.
       render: text
 
   - type: textarea
@@ -80,6 +78,5 @@ body:
     attributes:
       label: Does the equivalent limactl command work?
       description: |
-        This provider drives `limactl`. If the same operation fails when run
-        directly, the issue probably belongs upstream in Lima.
+        Include the command and result. If it also fails, check with Lima upstream.
       render: shell

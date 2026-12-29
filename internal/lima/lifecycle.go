@@ -355,7 +355,8 @@ func (e *RestartAfterEditError) Unwrap() error { return e.Cause }
 //  1. inspect and record whether the instance is running
 //  2. stop it if necessary
 //  3. apply the edit
-//  4. restart it only when the desired state calls for it
+//  4. verify any edited port forwards before exposing services again
+//  5. restart it only when the desired state calls for it
 //
 // If the edit itself fails, the instance is left stopped rather than being
 // restarted with the old configuration: a failed edit may have been rejected
@@ -436,6 +437,18 @@ func (s *Service) Resize(ctx context.Context, p ResizeParams) error {
 	})
 	if err := s.client.Edit(ctx, p.Name, desired); err != nil {
 		return err
+	}
+
+	// A successful edit alone cannot confirm that a broad bind was removed.
+	// Check the resolved list while the VM is still stopped and locked.
+	if desired.PortForwards != nil {
+		edited, err := s.client.Inspect(ctx, p.Name)
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrPortForwardVerification, err)
+		}
+		if !samePortForwards(*desired.PortForwards, edited.Config.PortForwards) {
+			return fmt.Errorf("%w: Lima reports different port forwards for %q", ErrPortForwardVerification, p.Name)
+		}
 	}
 
 	if p.WantRunning {
@@ -788,14 +801,10 @@ func samePortForwards(want []PortForward, have []PortForwardView) bool {
 		if want[i].HostPort != 0 && want[i].HostPort != have[i].HostPort {
 			return false
 		}
-		wantProto, haveProto := want[i].Proto, have[i].Proto
-		if wantProto == "" {
-			wantProto = "tcp"
+		if normalizeProto(want[i].Proto) != normalizeProto(have[i].Proto) {
+			return false
 		}
-		if haveProto == "" {
-			haveProto = "tcp"
-		}
-		if !strings.EqualFold(wantProto, haveProto) {
+		if !ForwardIPMatches(want[i].HostIP, have[i].HostIP) || !ForwardIPMatches(want[i].GuestIP, have[i].GuestIP) {
 			return false
 		}
 	}

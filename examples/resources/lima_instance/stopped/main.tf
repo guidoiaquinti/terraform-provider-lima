@@ -1,4 +1,4 @@
-# Choosing templates, and leaving an instance stopped.
+# Prepare an image without booting the VM.
 
 terraform {
   required_providers {
@@ -10,10 +10,7 @@ terraform {
 
 provider "lima" {}
 
-# An instance that exists but is not running. Creating it downloads and
-# prepares the image without paying the cost of booting it.
-#
-# Flipping start to true later updates in place; it does not replace the VM.
+# Set start = true later to boot the same VM.
 resource "lima_instance" "image_builder" {
   name     = "image-builder"
   template = "template:ubuntu"

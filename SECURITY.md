@@ -1,58 +1,37 @@
 # Security policy
 
-This is an independent, unofficial provider. It is not covered by any Lima or
-HashiCorp security process.
-
 ## Reporting a vulnerability
 
-Please report suspected vulnerabilities privately rather than in a public
-issue: open a [GitHub security
-advisory](https://github.com/guidoiaquinti/terraform-provider-lima/security/advisories/new),
-or email the maintainers.
+Report suspected vulnerabilities privately through a
+[GitHub security advisory](https://github.com/guidoiaquinti/terraform-provider-lima/security/advisories/new)
+or by email to the maintainers. Include the provider and Lima versions, host
+platform and a minimal reproducer. **Remove credentials before sharing.**
 
-Include the provider version, the Lima version, your host platform, and a
-configuration that reproduces the problem. Please redact any real credentials
-from it first.
+This unofficial provider has its own security process, independent of Lima
+and HashiCorp.
 
 ## What is in scope
 
-This provider executes a local binary and generates configuration that Lima
-consumes, so the interesting surfaces are:
-
-- **Command execution.** Arguments are passed as separate tokens to
-  `exec.CommandContext`; no shell is involved. A way to make the provider
-  invoke something other than the configured `limactl`, or to inject an
-  argument through an attribute value, is in scope.
-- **Generated configuration.** The provider writes a YAML document to a
-  temporary file for `limactl create`. A way to make that file readable by
-  another user, to make the provider follow a symlink when creating it, or to
-  leave it behind after an apply, is in scope.
-- **Diagnostics and logs.** `config`, `config_overrides` and
-  `provision.script` may hold secrets. YAML parse errors are stripped of the
-  source excerpt the YAML library would otherwise include, and environment
-  values whose key looks sensitive are redacted. A path that leaks any of that
-  into a diagnostic, a log line or a plan is in scope.
-- **State contents.** State holds host paths, the instance directory, SSH host
-  and port, hostname and a configuration hash. Private key material is never
-  read or stored — `ssh_config` is a path. Key material appearing in state is
-  in scope.
+- **Command execution.** The provider passes separate arguments to
+  `exec.CommandContext`. Report any way to inject arguments or change the
+  executable through resource attributes.
+- **Temporary files.** Generated YAML uses exclusive creation and mode
+  `0600`. Report unsafe permissions, symlink handling or failed cleanup.
+- **Disclosure.** Report secrets from `config`, `config_overrides`,
+  `provisions[].script` or environment variables appearing in logs,
+  diagnostics or human-readable plans. YAML errors should omit source excerpts.
+- **SSH keys.** `ssh_config` stores a path. Report any private key material
+  the provider reads or copies into state.
 
 ## What is not in scope
 
-- Vulnerabilities in Lima itself. Please report those to
-  [lima-vm/lima](https://github.com/lima-vm/lima/security). If the same problem
-  reproduces by running `limactl` directly, it belongs upstream.
-- Vulnerabilities in Terraform or OpenTofu.
-- The fact that Terraform state contains host paths and connection metadata.
-  That is documented, and the remedy is
-  [encrypted remote state](https://developer.hashicorp.com/terraform/language/state/sensitive-data).
-- Anything requiring the attacker to already control the machine running
-  `terraform apply`. The provider runs local commands as the invoking user by
-  design.
+- Issues in [Lima](https://github.com/lima-vm/lima/security), Terraform or
+  OpenTofu. If the same issue occurs with `limactl` alone, report it to Lima.
+- Expected state contents, including host paths, connection details,
+  configuration hashes and sensitive inputs. Protect [state and saved plans](https://developer.hashicorp.com/terraform/language/manage-sensitive-data).
+- Attacks requiring control of the host running `terraform apply`.
 
 ## Supported versions
 
-Only the **latest released minor** is supported. While the provider is pre-1.0
-there are no backports: a fix lands on `main` and ships in the next release from
-that line, so upgrading is the remedy. Older `0.x` minors receive nothing, even
-for a security fix.
+Only the latest released minor receives fixes. Before 1.0, fixes ship from
+`main` in the next release without backports.

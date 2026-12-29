@@ -3,19 +3,12 @@ page_title: "lima_disk Data Source - terraform-provider-lima"
 description: |-
   Reads an existing Lima disk.
 ---
-<!--
-  GENERATED FILE - DO NOT EDIT.
-
-  Source: templates/data-sources/disk.md.tmpl
-  Regenerate: make docs      (make docs-check fails if this file disagrees)
-
-  The attribute reference comes from the provider schema, so it cannot drift
-  from the code. The narrative around it is hand-written in the template.
--->
+<!-- Generated from templates/data-sources/disk.md.tmpl with make docs. -->
 
 # lima_disk (Data Source)
 
-Reads an existing Lima disk. This data source never modifies the disk.
+Look up a disk by its full Lima name. A stopped VM can still have the disk
+attached when `in_use_by` is null.
 
 ## Example usage
 
@@ -28,7 +21,7 @@ output "guest_path" {
   value = data.lima_disk.data.mount_point
 }
 
-output "free_to_destroy" {
+output "disk_unlocked" {
   value = data.lima_disk.data.in_use_by == null
 }
 ```

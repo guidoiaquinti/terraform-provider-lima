@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"path/filepath"
 	"strings"
 )
@@ -171,6 +172,24 @@ type PortForwardView struct {
 	HostIP    string `json:"hostIP"`
 }
 
+// ForwardIPMatches compares a configured host or guest IP with Lima's resolved
+// address. Lima defaults omitted addresses to IPv4 loopback and canonicalises
+// IP literals. An explicit address still requires a value in the readback.
+func ForwardIPMatches(configured, resolved string) bool {
+	if configured == resolved {
+		return true
+	}
+	if configured == "" {
+		configured = "127.0.0.1"
+	}
+	want, err := netip.ParseAddr(configured)
+	if err != nil {
+		return false
+	}
+	have, err := netip.ParseAddr(resolved)
+	return err == nil && want.Unmap() == have.Unmap()
+}
+
 // HasMount reports whether the instance has a mount matching the given
 // location, guest mount point and writability.
 //
@@ -241,18 +260,23 @@ func (c InstanceConfigView) FindMount(location string) (MountView, bool) {
 	return MountView{}, false
 }
 
-// FindPortForward returns the resolved forward for a guest port and protocol.
-func (c InstanceConfigView) FindPortForward(guestPort int64, proto string) (PortForwardView, bool) {
+// FindPortForward prefers the matching guest IP when several forwards share
+// a guest port and protocol. A changed guest IP must still surface as drift.
+func (c InstanceConfigView) FindPortForward(guestPort int64, proto, guestIP string) (PortForwardView, bool) {
+	var first PortForwardView
+	found := false
 	for _, p := range c.PortForwards {
-		if p.GuestPort != guestPort {
+		if p.GuestPort != guestPort || normalizeProto(p.Proto) != normalizeProto(proto) {
 			continue
 		}
-		if normalizeProto(p.Proto) != normalizeProto(proto) {
-			continue
+		if ForwardIPMatches(guestIP, p.GuestIP) {
+			return p, true
 		}
-		return p, true
+		if !found {
+			first, found = p, true
+		}
 	}
-	return PortForwardView{}, false
+	return first, found
 }
 
 // SamePath reports whether two filesystem paths refer to the same location,

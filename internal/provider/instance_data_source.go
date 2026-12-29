@@ -38,16 +38,16 @@ func (d *instanceDataSource) Configure(_ context.Context, req datasource.Configu
 
 func (d *instanceDataSource) Schema(ctx context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Reads an existing Lima instance. This data source never modifies the instance.\n\n" +
-			"`name` is the **real** Lima instance name and is not affected by the provider's `name_prefix`, " +
-			"so the same value works whether or not the instance is managed by Terraform.",
+		MarkdownDescription: "Reads an existing VM by its full Lima name.",
 		Attributes: instanceLookupAttributes(ctx, map[string]schema.Attribute{
 			"name": schema.StringAttribute{
 				Required:            true,
-				MarkdownDescription: "The Lima instance name to look up, exactly as `limactl list` reports it.",
+				MarkdownDescription: "Full name from `limactl list`. The provider adds no prefix.",
 				Validators:          []validator.String{InstanceName()},
 			},
-			"timeouts": timeouts.Attributes(ctx),
+			"timeouts": timeouts.AttributesWithOpts(ctx, timeouts.Opts{
+				ReadDescription: "Time limit for inspecting the VM. Defaults to 2m unless default_timeout is set.",
+			}),
 		}),
 	}
 }
@@ -107,19 +107,18 @@ func instanceObservedAttributes() map[string]schema.Attribute {
 		// lookup argument instead.
 		"name": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The Lima instance name, exactly as `limactl list` reports it.",
+			MarkdownDescription: "Full name from `limactl list`.",
 		},
 		// There is deliberately no `id`. Lima exposes no object identifier of its
 		// own — `limactl list --list-fields` has none — so an `id` here could only
 		// repeat `name`, which is Lima's actual primary key.
 		"status": schema.StringAttribute{
-			Computed: true,
-			MarkdownDescription: "Normalised status: one of " + statusVocabulary() + ". " +
-				"A Lima status the provider does not recognise maps to `unknown`, with the original preserved in `raw_status`.",
+			Computed:            true,
+			MarkdownDescription: "Normalised status, one of " + statusVocabulary() + ". Unrecognised values map to `unknown`.",
 		},
 		"raw_status": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The status exactly as Lima reported it, for example `Running`.",
+			MarkdownDescription: "Original Lima status, such as `Running`.",
 		},
 		"arch": schema.StringAttribute{
 			Computed:            true,
@@ -143,19 +142,19 @@ func instanceObservedAttributes() map[string]schema.Attribute {
 		},
 		"ssh_address": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Host address for SSH. For a stopped instance this is the last known value, not a live endpoint.",
+			MarkdownDescription: "SSH address. Last known address when stopped.",
 		},
 		"ssh_port": schema.Int64Attribute{
 			Computed:            true,
-			MarkdownDescription: "Host port forwarded to guest SSH. For a stopped instance this is the last known value.",
+			MarkdownDescription: "Forwarded SSH port. Last known port when stopped.",
 		},
 		"ssh_user": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Guest login name from Lima's resolved configuration.",
+			MarkdownDescription: "SSH login name in the guest.",
 		},
 		"ssh_config": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "Path to the SSH configuration file Lima generates for this instance. No key material is exposed.",
+			MarkdownDescription: "Lima-generated SSH config path. No private key is exposed.",
 		},
 		"hostname": schema.StringAttribute{
 			Computed:            true,
@@ -167,11 +166,11 @@ func instanceObservedAttributes() map[string]schema.Attribute {
 		},
 		"protected": schema.BoolAttribute{
 			Computed:            true,
-			MarkdownDescription: "Whether Lima's deletion protection is enabled for this instance.",
+			MarkdownDescription: "Whether deletion protection is enabled.",
 		},
 		"lima_version": schema.StringAttribute{
 			Computed:            true,
-			MarkdownDescription: "The Lima version recorded against this instance, falling back to the detected host version.",
+			MarkdownDescription: "Lima version recorded for this VM, falling back to the host version.",
 		},
 	}
 }

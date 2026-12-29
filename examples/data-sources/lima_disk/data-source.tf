@@ -8,7 +8,7 @@ terraform {
 
 provider "lima" {}
 
-# Reads a disk that Terraform does not necessarily manage.
+# Read any existing Lima disk.
 data "lima_disk" "data" {
   name = "project-data"
 }
@@ -21,8 +21,7 @@ output "guest_path" {
   value = data.lima_disk.data.mount_point
 }
 
-# in_use_by is null unless a *running* instance holds the disk, so this is a
-# reliable way to check whether it can be resized or removed right now.
+# A running VM locks the disk against resize and deletion.
 output "can_be_modified" {
   value = data.lima_disk.data.in_use_by == null
 }

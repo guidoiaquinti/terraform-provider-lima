@@ -6,34 +6,26 @@ terraform {
   }
 }
 
-# Every provider attribute is optional; an empty block uses limactl from PATH
-# and Lima's default LIMA_HOME.
+# All settings are optional. By default, the provider finds limactl on PATH.
 provider "lima" {}
 
-# A fully configured provider, kept separate from the default one above.
+# Use provider = lima.isolated for a separate Lima home.
 provider "lima" {
   alias = "isolated"
 
-  # Path to limactl. Defaults to resolving it from PATH.
-  # Also settable with LIMA_PROVIDER_BINARY.
+  # Environment default: LIMA_PROVIDER_BINARY.
   binary = "/opt/homebrew/bin/limactl"
 
-  # A dedicated Lima home keeps Terraform-managed VMs away from personal ones.
-  # Keep this path short: Lima's unix socket paths must fit in 104 characters.
-  # Also settable with LIMA_HOME.
+  # Keep LIMA_HOME short to leave room for Lima’s socket paths.
   home = "~/.lima-terraform"
 
-  # Prefix applied to every managed instance name. An instance named "dev"
-  # becomes the real Lima instance "tf-dev".
-  # Also settable with LIMA_PROVIDER_NAME_PREFIX.
+  # With LIMA_PROVIDER_NAME_PREFIX=tf-, dev becomes tf-dev.
   name_prefix = "tf-"
 
-  # Fallback timeout for operations without their own.
-  # Also settable with LIMA_PROVIDER_DEFAULT_TIMEOUT.
+  # Environment default: LIMA_PROVIDER_DEFAULT_TIMEOUT.
   default_timeout = "30m"
 
-  # Extra environment for every limactl invocation. These override inherited
-  # values, and are never written to logs or diagnostics.
+  # Override inherited variables for every limactl command.
   environment = {
     LIMA_INSTANCE = "unused-by-the-provider"
   }

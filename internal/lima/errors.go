@@ -218,6 +218,10 @@ var ErrProtected = errors.New("lima: instance is protected")
 // registered in LIMA_HOME.
 var ErrAlreadyExists = errors.New("lima: instance already exists")
 
+// ErrPortForwardVerification means an edit succeeded but the requested
+// bindings could not be confirmed, so Resize did not restart the instance.
+var ErrPortForwardVerification = errors.New("could not verify port forwards after editing the instance")
+
 // Observed Lima 2.2.0 messages. These are matched only as a fallback: the
 // primary detection paths are structural (absence from a full list, or the
 // `protected` field), so a change in Lima's wording degrades diagnostics
