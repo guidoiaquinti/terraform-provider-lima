@@ -9,6 +9,10 @@ and the migration steps under Changed or Removed.
 
 ### Security
 
+- Warn when validation or creation leaves temporary YAML behind. Check the
+  reported paths and remove any leftover files, which may contain secrets.
+- Pass template references as positional arguments even when they start
+  with a dash.
 - Terraform hides `lima_instance.config` and `config_overrides` in plan
   output. State and saved plans still contain the full YAML. Check previously
   shared output for exposed credentials.

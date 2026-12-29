@@ -565,6 +565,47 @@ func TestExecClientValidate(t *testing.T) {
 	}
 }
 
+func TestExecClientValidateCleansUpOnCancellation(t *testing.T) {
+	t.Parallel()
+
+	fake := testutil.NewFakeLimactl()
+	c := newClient(t, fake)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	fake.Script(testutil.Scripted{
+		Command: "validate",
+		Then:    func(*testutil.FakeLimactl) { cancel() },
+		Err:     context.Canceled,
+	})
+	if err := c.Validate(ctx, []byte("cpus: 2\n")); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Validate error = %v, want cancellation", err)
+	}
+	args := fake.CallsFor("validate")[0].Args
+	if _, err := os.Stat(args[len(args)-1]); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("expected temporary file to be gone, stat error = %v", err)
+	}
+}
+
+func TestExecClientValidateAlreadyRemovedDocument(t *testing.T) {
+	t.Parallel()
+
+	fake := testutil.NewFakeLimactl()
+	c := newClient(t, fake)
+	fake.ReadFile = func(path string) ([]byte, error) {
+		doc, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		return doc, nil
+	}
+	if err := c.Validate(t.Context(), []byte("cpus: 2\n")); err != nil {
+		t.Errorf("already removed document caused a spurious error: %v", err)
+	}
+}
+
 func TestExecClientCommandErrorIsStructured(t *testing.T) {
 	t.Parallel()
 

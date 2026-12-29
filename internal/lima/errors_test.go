@@ -135,6 +135,21 @@ func TestCommandErrorUnwrap(t *testing.T) {
 	}
 }
 
+func TestDocumentCleanupErrorPreservesCauses(t *testing.T) {
+	t.Parallel()
+
+	removal := errors.New("could not remove temporary file")
+	for _, operation := range []error{nil, ErrAlreadyExists} {
+		err := &documentCleanupError{operation: operation, removal: removal}
+		if !errors.Is(err, removal) || !strings.Contains(err.Error(), removal.Error()) {
+			t.Errorf("missing removal failure in %v", err)
+		}
+		if operation != nil && (!errors.Is(err, operation) || !strings.Contains(err.Error(), operation.Error())) {
+			t.Errorf("missing operation failure in %v", err)
+		}
+	}
+}
+
 func TestClassifiers(t *testing.T) {
 	t.Parallel()
 

@@ -97,6 +97,18 @@ type CreateResult struct {
 	// On a failed create-then-start this tells the caller that state must be
 	// written so Terraform can manage (and destroy) the partial instance.
 	Registered bool
+	// CleanupErr reports private YAML files that could not be removed.
+	CleanupErr error
+}
+
+// Keep cleanup warnings separate so a successful create can finish starting
+// and protecting the VM, and a failed command retains its original diagnostic.
+func (r *CreateResult) recordCleanup(err error) error {
+	if failure, ok := errors.AsType[*documentCleanupError](err); ok {
+		r.CleanupErr = errors.Join(r.CleanupErr, failure.removal)
+		return failure.operation
+	}
+	return err
 }
 
 // awaitSharedSetup serialises creates until Lima's per-home initialisation has
@@ -189,13 +201,14 @@ func (s *Service) Create(ctx context.Context, p CreateParams) (CreateResult, err
 	}
 
 	if p.Validate {
-		if err := s.client.Validate(ctx, p.Document); err != nil {
+		if err := res.recordCleanup(s.client.Validate(ctx, p.Document)); err != nil {
 			return res, err
 		}
 	}
 
 	tflog.Debug(ctx, "creating Lima instance", map[string]any{"name": p.Name})
-	if err := s.client.Create(ctx, CreateRequest{Name: p.Name, Document: p.Document}); err != nil {
+	req := CreateRequest{Name: p.Name, Document: p.Document}
+	if err := res.recordCleanup(s.client.Create(ctx, req)); err != nil {
 		// Create may fail after Lima registered the directory. Check, so the
 		// caller learns whether cleanup is needed.
 		if reg, checkErr := s.Exists(ctx, p.Name); checkErr == nil && reg {
